@@ -56,15 +56,29 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    it as `bash "Home Studio.command"` from Terminal always works, even without
    clearing the flag.
 
-   Prefer a Dock icon with no Terminal window? Run `bash macos/build-app.sh` from
-   the unzipped folder: it makes **Home Studio.app** in `~/Applications`. The app
-   starts the server in the background; stop it from Library › Quit Home Studio.
+   Want a Dock icon? Run `bash macos/build-app.sh` from the unzipped folder: it
+   makes **Home Studio.app** in `~/Applications`, which simply opens that same
+   Terminal window. Nothing ever runs hidden in the background.
 
 3. Click **Add a folder…** and pick e.g. your `Home Videos` folder. Add as many
    folders as you like from **Library**; they're remembered.
 
 macOS may ask once whether Python can access a folder (Desktop, Documents,
 Downloads or an external drive). Say yes; that's the server reading your videos.
+
+## Turning it off
+
+Home Studio only runs while its Terminal window is open, and any of these stops
+it completely, including every ffmpeg it started:
+
+- the **power button** (top right of the site), or Library › Turn off Home Studio
+- **closing the browser tab**: it stops by itself about a minute later
+  (also if the browser quits or crashes, within ~3 minutes)
+- **Ctrl+C** in its Terminal window, or **closing that window**
+
+To check nothing is left: `lsof -nP -iTCP:8765 -sTCP:LISTEN` prints nothing.
+Don't want the auto-stop? Set `"auto_quit": false` in
+`~/Library/Application Support/HomeStudio/config.json`.
 
 ## How playback works
 
@@ -110,6 +124,7 @@ resume where you left off. Past about 92% they're marked watched (✓).
 ## Options
 
 - **Port**: `HOMESTUDIO_PORT` (default 8765).
+- **Auto-stop**: `"auto_quit"` in config.json (default on).
 - **Encoder**: `"video_encoder"` in
   `~/Library/Application Support/HomeStudio/config.json` (blank = VideoToolbox if
   available, else libx264).
@@ -124,10 +139,10 @@ Home Studio.command  double-click to run (Terminal window = server)
 server.py            local server: scan, posters, direct/remux/transcode streams
 static/              the site and player (no external assets)
 macos/build-app.sh   optional: builds Home Studio.app
-macos/launcher.sh    what the app runs
+macos/launcher.sh    what the app runs (opens the .command in Terminal)
 ```
 
-Logs (app only): `~/Library/Logs/HomeStudio.log`. Uninstall: delete the folder,
+Uninstall: delete the folder,
 the app and `~/Library/Application Support/HomeStudio/`.
 
 ## How it was tested

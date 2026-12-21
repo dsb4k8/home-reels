@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -79,6 +80,7 @@ class Store:
             "reuse_mpv_window": True,
             "mpv_extra_args": [],
             "video_encoder": "",  # blank = best available (VideoToolbox on a Mac)
+            "auto_quit": True,    # stop the server about a minute after the last tab closes
         }
         self.config.update(self._load(self.config_path, {}))
         self.videos = {}  # id -> record
@@ -265,7 +267,48 @@ class Media:
         self.inflight_lock = threading.Lock()
         self.slots = {}  # "player" / "preview" / "hero" -> running ffmpeg
         self.slots_lock = threading.Lock()
+        self.children = set()  # every ffmpeg/ffprobe we start, so quitting can stop them all
+        self.children_lock = threading.Lock()
+        self.closing = False
         self._encoder = None
+
+    def run(self, cmd, timeout):
+        """subprocess.run, but tracked so a quit never leaves anything behind."""
+        if self.closing:
+            return subprocess.CompletedProcess(cmd, 1, "", "")
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True)
+        with self.children_lock:
+            self.children.add(proc)
+        try:
+            out, _ = proc.communicate(timeout=timeout)
+            return subprocess.CompletedProcess(cmd, proc.returncode, out, "")
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            with self.children_lock:
+                self.children.discard(proc)
+
+    def track(self, proc):
+        with self.children_lock:
+            self.children.add(proc)
+
+    def stop_all(self):
+        self.closing = True
+        with self.children_lock:
+            procs = list(self.children)
+        with self.slots_lock:
+            procs += list(self.slots.values())
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+        for proc in procs:
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                pass
 
     @property
     def ffmpeg(self):
@@ -284,8 +327,7 @@ class Media:
         if self._encoder is None:
             want = self.store.config.get("video_encoder") or ""
             try:
-                out = subprocess.run([self.ffmpeg, "-hide_banner", "-encoders"], capture_output=True,
-                                     text=True, timeout=10).stdout
+                out = self.run([self.ffmpeg, "-hide_banner", "-encoders"], timeout=10).stdout
             except (OSError, subprocess.SubprocessError):
                 out = ""
             names = set(re.findall(r"^\s*V\S*\s+(\S+)", out, re.M))
@@ -304,12 +346,11 @@ class Media:
                 "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": ""}
         if self.ffprobe:
             try:
-                out = subprocess.run(
+                out = self.run(
                     [self.ffprobe, "-v", "error", "-of", "json", "-show_entries",
                      "format=duration,start_time,format_name:stream=index,codec_type,codec_name,profile,level,"
                      "pix_fmt,width,height,avg_frame_rate,r_frame_rate,field_order:stream_disposition=attached_pic",
-                     rec["path"]],
-                    capture_output=True, text=True, timeout=30).stdout
+                     rec["path"]], timeout=30).stdout
                 data = json.loads(out or "{}")
             except (subprocess.SubprocessError, ValueError, OSError):
                 data = {}
@@ -380,10 +421,10 @@ class Media:
             vf = ("yadif," if info["interlaced"] else "") + "scale=480:-2"
             cmd = [self.ffmpeg, "-loglevel", "error", "-y", "-ss", f"{t:.2f}", "-i", rec["path"],
                    "-frames:v", "1", "-vf", vf, "-q:v", "4", str(tmp)]
-            subprocess.run(cmd, capture_output=True, timeout=45)
+            self.run(cmd, timeout=45)
             if not tmp.exists() and t:
                 cmd[5] = "0"
-                subprocess.run(cmd, capture_output=True, timeout=45)
+                self.run(cmd, timeout=45)
             if tmp.exists():
                 tmp.replace(out)
             return out
@@ -400,10 +441,10 @@ class Media:
         for back in (20, 120, 900):
             lo = max(0.0, t - back) + base
             try:
-                out = subprocess.run(
+                out = self.run(
                     [self.ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals",
                      f"{lo:.3f}%{t + base + 0.05:.3f}", "-show_entries", "packet=pts_time,flags",
-                     "-of", "csv=p=0", rec["path"]], capture_output=True, text=True, timeout=20).stdout
+                     "-of", "csv=p=0", rec["path"]], timeout=20).stdout
             except (subprocess.SubprocessError, OSError):
                 return 0.0
             keys = [_num(line.split(",")[0], -1) - base for line in out.splitlines()
@@ -552,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
     # cookie, and every request except the front page must carry it, so other
     # websites (which can't get the cookie sent) can't use the server at all.
     token: str = secrets.token_urlsafe(32)
+    last_seen: float = time.time()   # last request from the page
+    bye_at: float = 0.0              # when the last tab said goodbye
 
     def log_message(self, fmt, *args):
         if os.environ.get("HOMESTUDIO_DEBUG"):
@@ -688,6 +731,8 @@ class Handler(BaseHTTPRequestHandler):
         start = self.media.keyframe_before(rec, t) if mode == "copy" and q.get("deint") != "1" else t
         cmd = self.media.stream_cmd(rec, start, mode, q.get("deint") == "1",
                                     q.get("preview") == "1", with_audio=q.get("audio") != "0")
+        if self.media.closing:
+            return self._send(503, b"stopping", "text/plain")
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 stdin=subprocess.DEVNULL, bufsize=0)
         self.media.claim(slot, proc)
@@ -737,6 +782,9 @@ class Handler(BaseHTTPRequestHandler):
                 "Set-Cookie": f"{self.cookie_name}={self.token}; Path=/; HttpOnly; SameSite=Strict"})
         if not self._token_ok():
             return self._deny()
+        Handler.last_seen, Handler.bye_at = time.time(), 0.0
+        if p == "/api/ping":
+            return self._json({"ok": True})
         if p.startswith("/static/"):
             name = unquote(p[len("/static/"):])
             target = (STATIC_DIR / name).resolve()
@@ -800,6 +848,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             self.close_connection = True
             return self._json({"error": "bad request"}, 400)
+        Handler.last_seen, Handler.bye_at = time.time(), 0.0
         p = urlparse(self.path).path
         s = self.store
         try:
@@ -840,8 +889,12 @@ class Handler(BaseHTTPRequestHandler):
                 if rec:
                     reveal(rec["path"])
                 return self._json({"ok": bool(rec)})
+            if p == "/api/bye":
+                Handler.bye_at = time.time()
+                return self._json({"ok": True})
             if p == "/api/quit":
                 self._json({"ok": True})
+                print(f"{APP_NAME}: stopped from the site.", flush=True)
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
         except (ValueError, RuntimeError) as e:
@@ -886,6 +939,33 @@ def main():
     if args.open:
         open_url(url)
 
+    # Closing the Terminal window (SIGHUP), Ctrl+C or a kill all end up in the
+    # same clean shutdown below.
+    def on_signal(signum, frame):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, on_signal)
+
+    auto_quit = store.config.get("auto_quit", True)
+    grace = float(os.environ.get("HOMESTUDIO_BYE_GRACE", 60))
+    idle = float(os.environ.get("HOMESTUDIO_IDLE_QUIT", 180))
+
+    def watchdog():
+        # Stop by itself once no Home Studio tab is open: a minute after the last
+        # tab closes, or a few minutes after the page stops checking in.
+        while auto_quit:
+            time.sleep(2)
+            with media.slots_lock:
+                streaming = any(p.poll() is None for p in media.slots.values())
+            now = time.time()
+            if streaming:
+                continue
+            if (Handler.bye_at and now - Handler.bye_at > grace) or now - Handler.last_seen > idle:
+                print(f"{APP_NAME}: no tab open, stopping.", flush=True)
+                httpd.shutdown()
+                return
+    threading.Thread(target=watchdog, daemon=True).start()
+
     def background():
         # Probe new files so lengths and play modes are ready; save watch history.
         for rec in list(store.videos.values()):
@@ -897,17 +977,19 @@ def main():
             store.flush_watch()
     threading.Thread(target=background, daemon=True).start()
 
+    Handler.last_seen = time.time()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+        media.stop_all()
+        httpd.server_close()
         store.save_meta()
         store.flush_watch()
-        with media.slots_lock:
-            for proc in media.slots.values():
-                if proc.poll() is None:
-                    proc.kill()
+        print(f"{APP_NAME}: stopped. Nothing is running now.", flush=True)
 
 
 if __name__ == "__main__":

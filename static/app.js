@@ -344,11 +344,37 @@ $("#pickFolder").addEventListener("click", () => addFolder(""));
 $("#addPath").addEventListener("click", () => { const p = $("#folderPath").value.trim(); if (p) addFolder(p); });
 $("#folderPath").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#addPath").click(); } });
 $("#rescan").addEventListener("click", async () => { const r = await api("/api/rescan", {}); await load(); renderFolders(); toast(`${r.count} videos`); });
-$("#quit").addEventListener("click", async () => {
+async function turnOff() {
+  stopped = true;
+  previewer.stop(); heroPreview.stop(); player.close();
+  if ($("#libraryDlg").open) $("#libraryDlg").close();
   await api("/api/quit", {}).catch(() => {});
-  $("#libraryDlg").close();
-  main.replaceChildren(el("div", { class: "empty" }, el("h1", { text: "Home Studio has stopped" }),
-    el("p", { text: "Open the Home Studio app again whenever you want it back." })));
+  showStopped("Home Studio is off", "The server has stopped and nothing is running. Open Home Studio again whenever you want it back.");
+}
+function showStopped(title, text) {
+  stopped = true;
+  main.replaceChildren(el("div", { class: "empty" },
+    el("div", { class: "big-icon" }, svg('<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')),
+    el("h1", { text: title }), el("p", { text })));
+}
+let stopped = false;
+$("#quit").addEventListener("click", turnOff);
+$("#powerBtn").addEventListener("click", turnOff);
+
+// Let the server know this tab is open, and when it closes, so it can stop by
+// itself about a minute after the last Home Studio tab is gone.
+let missed = 0;
+setInterval(async () => {
+  if (stopped) return;
+  try {
+    const r = await fetch("/api/ping", { cache: "no-store" });
+    if (r.status === 403) { location.reload(); return; } // restarted: pick up the new key
+    missed = r.ok ? 0 : missed + 1;
+  } catch (_) { missed++; }
+  if (missed >= 2) showStopped("Home Studio has stopped", "It stops by itself when no tab is open, or when you turn it off. Open Home Studio again to start it.");
+}, 30000);
+window.addEventListener("pagehide", () => {
+  if (!stopped) navigator.sendBeacon("/api/bye", new Blob(["{}"], { type: "application/json" }));
 });
 
 // ---------------------------------------------------------------- player
