@@ -28,12 +28,21 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 
    (`mpv` is optional now; if it's installed you get an **Open in mpv** button.)
 
-2. Unzip, then **double-click `Home Studio.command`**. A Terminal window opens
-   (that window *is* the server; close it to stop) and your browser opens the site.
+2. Unzip, then in Terminal clear macOS's download flag and start it (once):
 
-   The first time, macOS may say it can't verify the file. Right-click it, choose
-   **Open**, then **Open** again. Or run this once in Terminal:
-   `xattr -d com.apple.quarantine "Home Studio.command"`.
+   ```sh
+   cd ~/Downloads/home-studio && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   ```
+
+   After that you can just **double-click `Home Studio.command`** in Finder. A
+   Terminal window opens (that window *is* the server; close it to stop) and your
+   browser opens the site.
+
+   Why: macOS blocks scripts downloaded from the internet, and on recent versions
+   right-click › Open no longer gets around it. Instead of the command above you can
+   also go to System Settings › Privacy & Security and click **Open Anyway**. Running
+   it as `bash "Home Studio.command"` from Terminal always works, even without
+   clearing the flag.
 
    Prefer a Dock icon with no Terminal window? Run `bash macos/build-app.sh` from
    the unzipped folder: it makes **Home Studio.app** in `~/Applications`. The app
