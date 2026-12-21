@@ -1,0 +1,470 @@
+"use strict";
+// Home Studio playback: an in-page player with mpv's keys, and hover previews.
+// Files the browser can read are played as they are. Anything else is streamed
+// from the local server (repackaged or transcoded by ffmpeg) through Media
+// Source Extensions, placed on the real timeline so seeking works normally.
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitEvent = (target, name) => new Promise((r) => target.addEventListener(name, r, { once: true }));
+const probeCache = new Map();
+async function probe(id) {
+  if (!probeCache.has(id)) {
+    const p = fetch(`/api/probe/${id}`).then((r) => { if (!r.ok) throw new Error("probe failed"); return r.json(); });
+    probeCache.set(id, p);
+    p.catch(() => probeCache.delete(id));
+  }
+  return probeCache.get(id);
+}
+const MSE = window.MediaSource || window.ManagedMediaSource;
+
+class Engine {
+  constructor(video, slot) {
+    this.v = video; this.slot = slot;
+    this.gen = 0; this.info = null; this.mode = null; this.deint = false; this.preview = false;
+    this.ms = null; this.sb = null; this.ctrl = null; this.url = null; this.ended = false;
+  }
+
+  // mode: "direct" (the file itself) | "copy" (same video, new wrapper) | "transcode"
+  pickMode(info, deint) {
+    if (!deint && info.direct && this.v.canPlayType(info.direct)) return "direct";
+    if (!MSE) return "direct";
+    if (!deint && info.copy && MSE.isTypeSupported(this.mime(info, "copy"))) return "copy";
+    return "transcode";
+  }
+  mime(info, mode) {
+    const v = mode === "copy" ? info.copy : "avc1.640033";
+    const audio = info.acodec && !this.preview;
+    return `video/mp4; codecs="${v}${audio ? ", mp4a.40.2" : ""}"`;
+  }
+
+  async load(info, { start = 0, deint = false, preview = false } = {}) {
+    this.stop();
+    const gen = this.gen;
+    this.info = info; this.deint = deint; this.preview = preview;
+    this.mode = this.pickMode(info, deint);
+    if (this.mode === "direct") {
+      this.v.src = `/media/${info.id}`;
+      if (start > 0) {
+        await waitEvent(this.v, "loadedmetadata");
+        if (gen !== this.gen) return;
+        this.v.currentTime = start;
+      }
+      return;
+    }
+    const ms = new MSE();
+    this.ms = ms;
+    this.url = URL.createObjectURL(ms);
+    if (window.ManagedMediaSource && ms instanceof window.ManagedMediaSource) this.v.disableRemotePlayback = true;
+    this.v.src = this.url;
+    await waitEvent(ms, "sourceopen");
+    if (gen !== this.gen) return;
+    if (info.duration) ms.duration = info.duration;
+    this.sb = ms.addSourceBuffer(this.mime(info, this.mode));
+    this.sb.mode = "segments";
+    this.v.currentTime = start;
+    this.pump(start, gen);
+  }
+
+  stop() {
+    this.gen++;
+    if (this.ctrl) { this.ctrl.abort(); this.ctrl = null; }
+    this.v.removeAttribute("src");
+    try { this.v.load(); } catch (_) { /* ignore */ }
+    if (this.url) { URL.revokeObjectURL(this.url); this.url = null; }
+    this.ms = null; this.sb = null; this.ended = false;
+  }
+
+  get duration() { return (this.info && this.info.duration) || this.v.duration || 0; }
+
+  inBuffer(t) {
+    const b = this.v.buffered;
+    for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.05 && t <= b.end(i) - 0.15) return true;
+    return false;
+  }
+  ahead() {
+    const b = this.v.buffered, t = this.v.currentTime;
+    for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.3 && t <= b.end(i)) return b.end(i) - t;
+    return 0;
+  }
+
+  async seek(t) {
+    t = Math.max(0, Math.min(t, Math.max(0, this.duration - 0.05)));
+    if (this.mode === "direct" || !this.sb || this.inBuffer(t)) { this.v.currentTime = t; return; }
+    // Outside what's loaded: restart the stream at the new spot.
+    const gen = ++this.gen;
+    if (this.ctrl) { this.ctrl.abort(); this.ctrl = null; }
+    this.v.currentTime = t;
+    await this.idle();
+    if (gen !== this.gen) return;
+    try { if (this.ms.readyState === "open") this.sb.abort(); } catch (_) { /* ignore */ }
+    this.pump(t, gen);
+  }
+
+  async idle() { while (this.sb && this.sb.updating) await waitEvent(this.sb, "updateend"); }
+
+  async append(chunk, gen) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await this.idle();
+      if (gen !== this.gen || !this.sb) return;
+      await this.evict(attempt ? 10 : 45);
+      if (gen !== this.gen || !this.sb) return;
+      try {
+        this.sb.appendBuffer(chunk);
+        await waitEvent(this.sb, "updateend");
+        return;
+      } catch (e) {
+        if (e.name !== "QuotaExceededError") throw e;
+      }
+    }
+  }
+
+  // Keep memory in check: drop what's well behind the playhead.
+  async evict(keepBehind) {
+    const b = this.v.buffered, t = this.v.currentTime;
+    if (!b.length) return;
+    const cut = t - keepBehind;
+    if (b.start(0) < cut - 5) {
+      await this.idle();
+      try { this.sb.remove(0, cut); await waitEvent(this.sb, "updateend"); } catch (_) { /* ignore */ }
+    }
+    const last = b.length - 1;
+    if (b.end(last) > t + 400 && b.start(last) > t + 60) {
+      await this.idle();
+      try { this.sb.remove(b.start(last), Infinity); await waitEvent(this.sb, "updateend"); } catch (_) { /* ignore */ }
+    }
+  }
+
+  async pump(t, gen) {
+    const ctrl = new AbortController();
+    this.ctrl = ctrl;
+    const q = new URLSearchParams({ t: t.toFixed(3), mode: this.mode, slot: this.slot });
+    if (this.deint) q.set("deint", "1");
+    if (this.preview) { q.set("preview", "1"); q.set("audio", "0"); }
+    let res;
+    try {
+      res = await fetch(`/stream/${this.info.id}?${q}`, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`stream ${res.status}`);
+      const start = parseFloat(res.headers.get("X-Stream-Start") || t);
+      await this.idle();
+      if (gen !== this.gen) return;
+      this.sb.timestampOffset = start;
+      const reader = res.body.getReader();
+      const limit = this.preview ? 15 : 60;
+      for (;;) {
+        while (this.ahead() > limit && gen === this.gen) await sleep(300);
+        if (gen !== this.gen) { reader.cancel().catch(() => {}); return; }
+        const { value, done } = await reader.read();
+        if (done) break;
+        await this.append(value, gen);
+      }
+      if (gen === this.gen && !this.preview) {
+        await this.idle();
+        const b = this.v.buffered;
+        if (b.length && b.end(b.length - 1) >= this.duration - 1.5 && this.ms.readyState === "open") {
+          try { this.ms.endOfStream(); this.ended = true; } catch (_) { /* ignore */ }
+        }
+      }
+    } catch (e) {
+      if (e.name !== "AbortError" && gen === this.gen) this.v.dispatchEvent(new CustomEvent("streamerror", { detail: e }));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the player
+const SPEED_STEP = 1.1;
+
+class PlayerUI {
+  constructor(api) {
+    this.api = api; // { videoById(id), onClose(), onProgress() }
+    this.root = document.getElementById("player");
+    this.v = this.root.querySelector("video");
+    this.engine = new Engine(this.v, "player");
+    this.queue = []; this.index = 0; this.info = null; this.deint = false;
+    this.loopA = null; this.loopB = null;
+    this.speed = 1;
+    this.lastSave = 0;
+    this.hideTimer = null;
+    this.$ = (s) => this.root.querySelector(s);
+    this.bind();
+  }
+
+  get open() { return !this.root.hidden; }
+  get id() { return this.queue[this.index]; }
+  get duration() { return this.engine.duration; }
+
+  async play(ids, index = 0, { resume = true } = {}) {
+    this.queue = ids; this.index = index;
+    if (!this.open) {
+      this.root.hidden = false;
+      document.body.classList.add("playing");
+      if (this.root.requestFullscreen && localStorage.getItem("hs-fullscreen") === "1") this.root.requestFullscreen().catch(() => {});
+    }
+    await this.loadCurrent(resume);
+  }
+
+  async loadCurrent(resume = true, start = null) {
+    const id = this.id;
+    this.saveProgress(true);
+    let info;
+    try { info = await probe(id); } catch (_) { this.osd("Couldn't read this file"); return; }
+    if (id !== this.id) return;
+    this.info = info;
+    const v = this.api.videoById(id) || {};
+    this.$(".p-title").textContent = v.name || "";
+    this.$(".p-sub").textContent = this.queue.length > 1 ? `${this.index + 1} of ${this.queue.length}` : (v.group || "");
+    this.$(".p-mpv").hidden = !this.api.hasMpv();
+    this.loopA = this.loopB = null;
+    let t = start ?? 0;
+    if (start == null && resume && info.pos > 15 && info.pos < info.duration * 0.95) t = info.pos;
+    await this.engine.load(info, { start: t, deint: this.deint });
+    this.v.playbackRate = this.speed;
+    this.v.play().catch(() => {});
+    if (t > 0 && start == null) this.osd(`Resuming at ${fmtTime(t)}`);
+    else if (info.interlaced && !this.deint) this.osd("Interlaced: press d to deinterlace");
+    fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, start: true }) });
+    this.updateBadges();
+    this.poke();
+  }
+
+  close() {
+    if (!this.open) return;
+    this.saveProgress(true);
+    this.engine.stop();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    this.root.hidden = true;
+    document.body.classList.remove("playing");
+    this.api.onClose();
+  }
+
+  saveProgress(force = false) {
+    if (!this.info || !this.id) return;
+    const now = Date.now();
+    if (!force && now - this.lastSave < 5000) return;
+    this.lastSave = now;
+    const pos = this.v.currentTime || 0, dur = this.duration;
+    if (!dur || pos < 1) return;
+    const body = JSON.stringify({ id: this.info.id, pos, dur });
+    if (force && navigator.sendBeacon) navigator.sendBeacon("/api/progress", new Blob([body], { type: "application/json" }));
+    else fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+    this.api.onProgress(this.info.id, pos, dur);
+  }
+
+  // ---- mpv-style controls ------------------------------------------------
+  osd(text) {
+    const o = this.$(".p-osd");
+    o.textContent = text; o.classList.add("show");
+    clearTimeout(this.osdTimer); this.osdTimer = setTimeout(() => o.classList.remove("show"), 1400);
+  }
+  togglePause() { if (this.v.paused) { this.v.play().catch(() => {}); } else { this.v.pause(); } }
+  seekBy(d) { const t = this.v.currentTime + d; this.engine.seek(t); this.osd(`${fmtTime(Math.max(0, t))} / ${fmtTime(this.duration)}`); }
+  seekTo(t) { this.engine.seek(t); }
+  frameStep(dir) {
+    const fps = (this.info && this.info.fps) * (this.deint ? 2 : 1) || 30;
+    this.v.pause();
+    const k = Math.round(this.v.currentTime * fps);
+    const t = Math.max(0, (k + dir) / fps + 0.0005);
+    this.engine.seek(t);
+    this.osd(dir > 0 ? "Frame ›" : "‹ Frame");
+  }
+  setSpeed(s) {
+    this.speed = Math.min(16, Math.max(0.0625, Math.round(s * 1e4) / 1e4));
+    this.v.playbackRate = this.speed;
+    this.osd(`Speed: ${this.speed.toFixed(2)}`);
+    this.updateBadges();
+  }
+  toggleMute() { this.v.muted = !this.v.muted; this.osd(`Mute: ${this.v.muted ? "yes" : "no"}`); this.updateBadges(); }
+  volume(d) {
+    this.v.muted = false;
+    this.v.volume = Math.min(1, Math.max(0, Math.round((this.v.volume + d) * 100) / 100));
+    localStorage.setItem("hs-volume", this.v.volume);
+    this.osd(`Volume: ${Math.round(this.v.volume * 100)}%`);
+    this.updateBadges();
+  }
+  async toggleDeint() {
+    this.deint = !this.deint;
+    // If a switch is already under way, keep its spot and pause state.
+    const t = this.switching ? this.switching.t : this.v.currentTime;
+    const paused = this.switching ? this.switching.paused : this.v.paused;
+    const mine = (this.switching = { t, paused });
+    this.osd(`Deinterlace: ${this.deint ? "yes" : "no"}`);
+    await this.engine.load(this.info, { start: t, deint: this.deint });
+    if (this.switching !== mine) return;
+    this.switching = null;
+    this.v.playbackRate = this.speed;
+    if (!paused) this.v.play().catch(() => {});
+    this.updateBadges();
+  }
+  next(d) {
+    const i = this.index + d;
+    if (i < 0 || i >= this.queue.length) { this.osd(d > 0 ? "End of list" : "Start of list"); return false; }
+    this.index = i; this.loadCurrent(); return true;
+  }
+  abLoop() {
+    const t = this.v.currentTime;
+    if (this.loopA == null) { this.loopA = t; this.osd(`A-B loop: A ${fmtTime(t)}`); }
+    else if (this.loopB == null) { this.loopB = Math.max(t, this.loopA + 0.2); this.osd("A-B loop on"); this.engine.seek(this.loopA); }
+    else { this.loopA = this.loopB = null; this.osd("A-B loop cleared"); }
+  }
+  fullscreen() {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "0"); }
+    else { this.root.requestFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "1"); }
+  }
+  openInMpv() {
+    const t = this.v.currentTime;
+    this.v.pause();
+    fetch("/api/mpv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: this.id, start: t }) })
+      .then((r) => r.json()).then((d) => this.osd(d.error || "Opened in mpv")).catch(() => {});
+  }
+
+  updateBadges() {
+    const b = [];
+    if (this.speed !== 1) b.push(`${this.speed.toFixed(2)}×`);
+    if (this.deint) b.push("Deinterlaced");
+    if (this.engine.mode === "transcode") b.push("Live transcode");
+    else if (this.engine.mode === "copy") b.push("Remuxed");
+    this.$(".p-badges").textContent = b.join("  ·  ");
+    this.$(".p-mute").classList.toggle("off", this.v.muted || this.v.volume === 0);
+    this.$(".p-vol").value = this.v.muted ? 0 : this.v.volume;
+  }
+
+  poke() {
+    this.root.classList.remove("idle");
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging) this.root.classList.add("idle"); }, 2200);
+  }
+
+  drawBar() {
+    const dur = this.duration || 1, t = this.v.currentTime;
+    this.$(".p-fill").style.width = `${Math.min(100, (t / dur) * 100)}%`;
+    this.$(".p-time").textContent = `${fmtTime(t)} / ${fmtTime(this.duration)}`;
+    const b = this.v.buffered, buf = this.$(".p-buf");
+    let s = 0, e = 0;
+    for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.5 && t <= b.end(i) + 0.5) { s = b.start(i); e = b.end(i); }
+    e = Math.min(e, dur); s = Math.min(s, e);
+    buf.style.left = `${(s / dur) * 100}%`; buf.style.width = `${((e - s) / dur) * 100}%`;
+    this.$(".p-play").classList.toggle("paused", this.v.paused);
+  }
+
+  bind() {
+    const v = this.v;
+    const vol = parseFloat(localStorage.getItem("hs-volume"));
+    if (!Number.isNaN(vol)) v.volume = vol;
+    v.addEventListener("timeupdate", () => {
+      this.drawBar(); this.saveProgress();
+      if (this.loopB != null && v.currentTime >= this.loopB) this.engine.seek(this.loopA);
+    });
+    v.addEventListener("progress", () => this.drawBar());
+    v.addEventListener("play", () => { this.drawBar(); this.poke(); });
+    v.addEventListener("pause", () => { this.drawBar(); this.poke(); this.saveProgress(true); });
+    v.addEventListener("waiting", () => this.root.classList.add("loading"));
+    v.addEventListener("playing", () => this.root.classList.remove("loading"));
+    v.addEventListener("seeked", () => { this.root.classList.remove("loading"); this.drawBar(); });
+    v.addEventListener("ended", () => { this.saveProgress(true); if (!this.next(1)) this.close(); });
+    v.addEventListener("streamerror", () => this.osd("Playback error: try d, or Open in mpv"));
+    v.addEventListener("error", () => {
+      // A file the browser claimed it could play but couldn't: fall back to the server.
+      if (this.engine.mode === "direct" && this.info) {
+        this.info = { ...this.info, direct: "" };
+        this.engine.load(this.info, { start: this.v.currentTime || 0, deint: this.deint }).then(() => v.play().catch(() => {}));
+      }
+    });
+    v.addEventListener("click", () => this.togglePause());
+    v.addEventListener("dblclick", () => this.fullscreen());
+    this.root.addEventListener("mousemove", () => this.poke());
+    this.root.addEventListener("wheel", (e) => { e.preventDefault(); this.seekBy(e.deltaY < 0 ? 10 : -10); }, { passive: false });
+
+    const bar = this.$(".p-bar");
+    const at = (e) => { const r = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * this.duration; };
+    bar.addEventListener("mousemove", (e) => {
+      const tip = this.$(".p-tip"), r = bar.getBoundingClientRect();
+      tip.textContent = fmtTime(at(e)); tip.style.left = `${e.clientX - r.left}px`;
+    });
+    bar.addEventListener("pointerdown", (e) => {
+      this.dragging = true; bar.setPointerCapture(e.pointerId);
+      this.$(".p-fill").style.width = `${(at(e) / this.duration) * 100}%`;
+    });
+    bar.addEventListener("pointermove", (e) => { if (this.dragging) this.$(".p-fill").style.width = `${(at(e) / this.duration) * 100}%`; });
+    bar.addEventListener("pointerup", (e) => { this.dragging = false; this.seekTo(at(e)); });
+
+    this.$(".p-play").addEventListener("click", () => this.togglePause());
+    this.$(".p-prev").addEventListener("click", () => this.next(-1));
+    this.$(".p-next").addEventListener("click", () => this.next(1));
+    this.$(".p-close").addEventListener("click", () => this.close());
+    this.$(".p-full").addEventListener("click", () => this.fullscreen());
+    this.$(".p-mute").addEventListener("click", () => this.toggleMute());
+    this.$(".p-vol").addEventListener("input", (e) => { v.muted = false; v.volume = +e.target.value; localStorage.setItem("hs-volume", v.volume); this.updateBadges(); });
+    this.$(".p-mpv").addEventListener("click", () => this.openInMpv());
+    window.addEventListener("pagehide", () => this.saveProgress(true));
+  }
+
+  // mpv's default bindings, as far as a browser allows.
+  key(e) {
+    if (!this.open) return false;
+    const k = e.key, shift = e.shiftKey;
+    const map = {
+      " ": () => this.togglePause(), p: () => this.togglePause(),
+      ArrowRight: () => this.seekBy(shift ? 1 : 5), ArrowLeft: () => this.seekBy(shift ? -1 : -5),
+      ArrowUp: () => this.seekBy(shift ? 5 : 60), ArrowDown: () => this.seekBy(shift ? -5 : -60),
+      ".": () => this.frameStep(1), ",": () => this.frameStep(-1),
+      "[": () => this.setSpeed(this.speed / SPEED_STEP), "]": () => this.setSpeed(this.speed * SPEED_STEP),
+      "{": () => this.setSpeed(this.speed / 2), "}": () => this.setSpeed(this.speed * 2),
+      Backspace: () => this.setSpeed(1),
+      m: () => this.toggleMute(), M: () => this.toggleMute(),
+      9: () => this.volume(-0.02), 0: () => this.volume(0.02), "/": () => this.volume(-0.02), "*": () => this.volume(0.02),
+      d: () => this.toggleDeint(), D: () => this.toggleDeint(),
+      f: () => this.fullscreen(), F: () => this.fullscreen(),
+      ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
+      l: () => this.abLoop(),
+      o: () => this.osd(`${fmtTime(this.v.currentTime)} / ${fmtTime(this.duration)}  (${Math.round((this.v.currentTime / (this.duration || 1)) * 100)}%)`),
+      q: () => this.close(), Q: () => this.close(),
+      Escape: () => { if (document.fullscreenElement) document.exitFullscreen(); else this.close(); },
+    };
+    const fn = map[k];
+    if (!fn || e.metaKey || e.ctrlKey || e.altKey) return false;
+    e.preventDefault();
+    fn();
+    this.poke();
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------- previews
+// One muted video at a time follows your mouse over the posters.
+class Previewer {
+  constructor(slot = "preview", delay = 350) {
+    this.slot = slot; this.delay = delay;
+    this.v = document.createElement("video");
+    this.v.muted = true; this.v.playsInline = true; this.v.loop = false;
+    this.v.className = "preview";
+    this.engine = new Engine(this.v, slot);
+    this.target = null; this.timer = null;
+    this.v.addEventListener("playing", () => this.v.classList.add("on"));
+  }
+  start(host, id, frac = 0.2) {
+    if (this.target === host) return;
+    this.stop();
+    this.target = host;
+    this.timer = setTimeout(async () => {
+      let info;
+      try { info = await probe(id); } catch (_) { return; }
+      if (this.target !== host || !info.duration) return;
+      host.append(this.v);
+      await this.engine.load(info, { start: info.duration * frac, preview: true });
+      if (this.target !== host) return;
+      this.v.play().catch(() => {});
+    }, this.delay);
+  }
+  stop() {
+    clearTimeout(this.timer);
+    this.target = null;
+    this.v.classList.remove("on");
+    this.engine.stop();
+    this.v.remove();
+  }
+}
+
+function fmtTime(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`;
+}

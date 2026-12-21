@@ -1,9 +1,10 @@
 # Home Studio
 
-A private, Netflix-style front end for the video folders on your Mac.
-Browse everything as rows of thumbnails, type a few letters to find the thing
-on the tip of your tongue, and press Enter: it plays in **mpv**, so playback
-speed and every key you already use (`.` `,` `[` `]` `d` `m` …) stay the same.
+A private, Netflix-style player for the video folders on your Mac. Browse
+everything as rows of posters, hover to see the real video play, type a few
+letters to find the thing on the tip of your tongue, and press Enter. It plays
+right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
+`d` deinterlace, `m` mute and the rest.
 
 ## Privacy
 
@@ -12,87 +13,113 @@ speed and every key you already use (`.` `,` `[` `]` `d` `m` …) stay the same.
   The page's Content-Security-Policy only allows loading from itself.
 - It refuses requests that don't address it as `127.0.0.1`/`localhost`, and
   refuses cross-site POSTs, so a web page you visit can't poke at it.
-- Your videos are never copied or modified. Thumbnails, durations and your folder
-  list live in `~/Library/Application Support/HomeStudio/`.
-- Python standard library only: no third-party packages to trust.
+- Your videos are never copied or modified. The only things stored are one small
+  poster per title (about 10 to 40 KB), the folder list and your watch history, all in
+  `~/Library/Application Support/HomeStudio/`. Hover previews are streamed, not saved.
+- Python standard library only, and no third-party JavaScript.
 
-## Setup (about 2 minutes)
+## Setup
 
-1. Install the players and tools, if you don't have them:
-
-   ```sh
-   brew install mpv ffmpeg python
-   ```
-
-2. Build the launcher app (from this folder):
+1. Install the tools, if you don't have them:
 
    ```sh
-   ./macos/build-app.sh
+   brew install ffmpeg python
    ```
 
-   This creates **Home Studio.app** in `~/Applications`. Open it from Spotlight or
-   Launchpad, or drag it to your Dock.
+   (`mpv` is optional now; if it's installed you get an **Open in mpv** button.)
 
-3. Open Home Studio, click **Add a folder…**, and pick e.g. your `Home Videos`
-   folder. Add as many folders as you like from **Library**; they're remembered.
+2. Unzip, then **double-click `Home Studio.command`**. A Terminal window opens
+   (that window *is* the server; close it to stop) and your browser opens the site.
+
+   The first time, macOS may say it can't verify the file. Right-click it, choose
+   **Open**, then **Open** again. Or run this once in Terminal:
+   `xattr -d com.apple.quarantine "Home Studio.command"`.
+
+   Prefer a Dock icon with no Terminal window? Run `bash macos/build-app.sh` from
+   the unzipped folder: it makes **Home Studio.app** in `~/Applications`. The app
+   starts the server in the background; stop it from Library › Quit Home Studio.
+
+3. Click **Add a folder…** and pick e.g. your `Home Videos` folder. Add as many
+   folders as you like from **Library**; they're remembered.
 
 macOS may ask once whether Python can access a folder (Desktop, Documents,
-Downloads or an external drive). Say yes, since that's the server reading your videos.
+Downloads or an external drive). Say yes; that's the server reading your videos.
 
-Prefer the terminal? `python3 server.py` runs the same thing; open
-http://127.0.0.1:8765. `python3 server.py --add-folder "~/Home Videos"` adds
-a folder without the browser.
+## How playback works
 
-## Using it
+| Your file | What happens | Cost |
+|---|---|---|
+| mp4 / mov / m4v / webm with normal codecs | Played as it is, straight from disk | None |
+| mkv (or mp4) with H.264 / HEVC inside | Repackaged on the fly; the video isn't re-encoded | Next to nothing |
+| avi, wmv, flv, mpg, DV, odd codecs | Transcoded live by ffmpeg (VideoToolbox hardware encoder on a Mac) | Some CPU while playing |
+| `d` pressed | Deinterlaced live (bwdif, double rate like mpv) | Some CPU while on |
 
-| In Home Studio | |
+The bottom-right badge in the player says which one you're getting. Seeking works
+the same in all cases; jumping outside what's loaded restarts the stream at the
+new spot in well under a second. If a file won't play in the browser,
+**Open in mpv** hands it over at the same position.
+
+## Keys
+
+| Library | |
 |---|---|
 | Just start typing, or `/` | Search: case-insensitive substring on the path, like `find -ipath "*term*"`. Several words must all match, in any order. |
-| `Enter` | Play the selected (or first) result |
-| `Shift`+`Enter` / **Shuffle** | Shuffle everything on screen in mpv, like `mpv --shuffle` |
+| `Enter` / `Shift`+`Enter` | Play the selected title / shuffle everything shown |
 | Arrow keys | Move between titles |
-| Hover and move the mouse across a thumbnail | Scrub through 8 frames of the video |
-| `R` or the folder icon | Show the file in Finder |
+| Hover | Muted preview of the real video (resumes where you left off) |
+| `W` · `R` | Toggle watched · show in Finder |
 | `Esc` | Clear search |
 
-In mpv, your usual keys apply: `.`/`,` frame step, `[`/`]` speed (Backspace
-resets), `d` deinterlace, `m` mute, `>`/`<` next/previous, plus your own
-`~/.config/mpv/input.conf`.
+| Player (mpv's defaults) | |
+|---|---|
+| `Space` / `p` | Pause |
+| `.` / `,` | Frame forward / back (pauses, like mpv) |
+| `[` `]` · `{` `}` · `Backspace` | Speed ×1.1 · ×2 · reset |
+| `d` | Toggle deinterlace |
+| `m` · `9` `0` | Mute · volume |
+| `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
+| `>` `<` / `Enter` | Next / previous in the list |
+| `l` · `o` | A-B loop · show position |
+| `f` · `q` / `Esc` | Fullscreen · close |
+| Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
 
-By default Home Studio **reuses one mpv window**: clicking another title replaces
-what's playing instead of stacking windows. Turn that off under **Library**.
-
-Searches are bookmarkable (`http://127.0.0.1:8765/?q=lisbon`).
+Watch history: titles you stop partway show up in **Continue watching** and
+resume where you left off. Past about 92% they're marked watched (✓).
 
 ## Options
 
-- **App-style window** (no browser tabs or address bar): set
-  `HOMESTUDIO_APP_WINDOW=1` in the launcher (`Home Studio.app/Contents/MacOS/HomeStudio`)
-  and have Chrome, Brave or Edge installed. In Safari you can also use
-  File › Add to Dock on the page.
 - **Port**: `HOMESTUDIO_PORT` (default 8765).
-- **mpv flags**: add them to `"mpv_extra_args"` in
-  `~/Library/Application Support/HomeStudio/config.json`, e.g. `["--fs"]`.
-- **Stop the server**: Library › Quit Home Studio. Opening the app starts it again.
+- **Encoder**: `"video_encoder"` in
+  `~/Library/Application Support/HomeStudio/config.json` (blank = VideoToolbox if
+  available, else libx264).
+- **mpv flags** for Open in mpv: `"mpv_extra_args"` in the same file.
+- **App-style window**: set `HOMESTUDIO_APP_WINDOW=1` in the app's launcher to open
+  in a Chrome/Brave/Edge app window, or use Safari's File › Add to Dock.
 
 ## Files
 
 ```
-server.py            local server (scan, search data, thumbnails, mpv handoff)
-static/              the site (HTML, CSS, JS; no external assets)
-macos/build-app.sh   builds Home Studio.app
-macos/launcher.sh    what the app runs: start server if needed, open the site
-macos/icon.png       app icon
+Home Studio.command  double-click to run (Terminal window = server)
+server.py            local server: scan, posters, direct/remux/transcode streams
+static/              the site and player (no external assets)
+macos/build-app.sh   optional: builds Home Studio.app
+macos/launcher.sh    what the app runs
 ```
 
-Logs: `~/Library/Logs/HomeStudio.log`. Uninstall: delete the app and
-`~/Library/Application Support/HomeStudio/`.
+Logs (app only): `~/Library/Logs/HomeStudio.log`. Uninstall: delete the folder,
+the app and `~/Library/Application Support/HomeStudio/`.
 
 ## How it was tested
 
-Built and tested in a Linux sandbox with 19 generated sample videos (mp4, mkv,
-webm, mov, avi, flv, wmv) in two library folders, real ffmpeg thumbnails, and
-real mpv (headless) for playback, shuffle and window reuse. Search stays under
-70 ms with 5,000 titles. The launcher script was tested with `open`/`osascript`
-stubbed out. **Not yet run on a real Mac**: the native folder picker
-(`osascript`), `.icns` icon and the Finder reveal are macOS-only and untested.
+In a Linux sandbox with headless Chrome against 22 generated videos: mp4, mov,
+webm, mkv (H.264 and HEVC), avi, flv, wmv and an interlaced tape. All 22 play,
+in direct, remux or live-transcode mode as expected. I also tested seeking far
+outside the buffer, frame stepping both ways, speed, mute, deinterlace on and
+off, shuffle with next/previous, resume, Continue watching, and hover and hero
+previews. No ffmpeg processes are left behind afterwards, and the page made
+zero outside requests.
+
+**Not yet run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
+MSE playback, the native folder picker and the `.command`/app launchers are untested
+there. If anything misbehaves, the badge in the player and
+`HOMESTUDIO_DEBUG=1` will help pin it down.

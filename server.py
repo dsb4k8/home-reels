@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Home Studio: a private, local, Netflix-style browser for your video folders.
+"""Home Studio: a private, local, Netflix-style player for your video folders.
 
 Standard library only. Listens on 127.0.0.1 and makes no outside requests.
-Thumbnails come from ffmpeg; playback is handed to mpv so its speed and
-key bindings stay exactly as you know them.
+Videos play in the browser: files the browser understands are served as they
+are, everything else is repackaged or transcoded live by ffmpeg, so nothing
+extra is stored except one small poster image per title.
 """
 import argparse
 import hashlib
 import json
 import os
-import random
+import re
 import shutil
 import socket
 import subprocess
@@ -18,16 +19,24 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 APP_NAME = "Home Studio"
-VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg", ".ts"}
+VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg", ".ts",
+              ".m2ts", ".mts", ".3gp", ".ogv", ".vob", ".dv"}
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_PORT = 8765
-STORYBOARD_FRAMES = 8
+PROBE_VERSION = 2
+
+# What a browser can play straight from disk (checked again in the page).
+DIRECT_CONTAINERS = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm"}
+H264_PROFILES = {"Baseline": "42", "Constrained Baseline": "42", "Main": "4d", "Extended": "58", "High": "64"}
+BROWSER_PIXFMTS = {"yuv420p", "yuvj420p", "nv12"}
+BROWSER_PIXFMTS_10 = BROWSER_PIXFMTS | {"yuv420p10le", "p010le"}
+INTERLACED = {"tt", "bb", "tb", "bt"}
+AAC = "mp4a.40.2"
 
 
 def default_data_dir() -> Path:
@@ -50,7 +59,7 @@ def find_tool(name: str, configured: str = "") -> str:
 
 
 class Store:
-    """Config (library folders, options) and the cached video index."""
+    """Config (library folders, options), the video index and watch history."""
 
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir
@@ -58,6 +67,7 @@ class Store:
         self.thumb_dir.mkdir(parents=True, exist_ok=True)
         self.config_path = data_dir / "config.json"
         self.index_path = data_dir / "index.json"
+        self.watch_path = data_dir / "watch.json"
         self.lock = threading.RLock()
         self.config = {
             "folders": [],
@@ -65,11 +75,14 @@ class Store:
             "ffmpeg_path": "",
             "reuse_mpv_window": True,
             "mpv_extra_args": [],
+            "video_encoder": "",  # blank = best available (VideoToolbox on a Mac)
         }
         self.config.update(self._load(self.config_path, {}))
         self.videos = {}  # id -> record
         cached = self._load(self.index_path, {})
         self.meta_cache = cached.get("meta", {}) if isinstance(cached, dict) else {}
+        self.watch = self._load(self.watch_path, {})
+        self._watch_dirty = False
         self.scanning = False
         self.last_scan = 0.0
 
@@ -92,6 +105,41 @@ class Store:
     def save_meta(self):
         with self.lock:
             self._save(self.index_path, {"meta": self.meta_cache})
+
+    # ---- watch history -------------------------------------------------
+    def started(self, vid: str):
+        with self.lock:
+            w = self.watch.setdefault(vid, {"plays": 0})
+            w["counted"] = False
+            w["last"] = time.time()
+            self._watch_dirty = True
+
+    def record_progress(self, vid: str, pos: float, dur: float):
+        with self.lock:
+            w = self.watch.setdefault(vid, {"plays": 0})
+            w["pos"] = round(max(0.0, pos), 2)
+            w["dur"] = round(dur or w.get("dur") or 0, 2)
+            w["last"] = time.time()
+            if dur and pos >= dur * 0.92:
+                w["watched"] = True
+                w["pos"] = 0.0
+            if not w.get("counted") and pos > 10:
+                w["plays"] = w.get("plays", 0) + 1
+                w["counted"] = True
+            self._watch_dirty = True
+
+    def mark(self, vid: str, watched: bool):
+        with self.lock:
+            w = self.watch.setdefault(vid, {"plays": 0})
+            w["watched"] = watched
+            w["pos"] = 0.0
+            self._watch_dirty = True
+
+    def flush_watch(self):
+        with self.lock:
+            if self._watch_dirty:
+                self._save(self.watch_path, self.watch)
+                self._watch_dirty = False
 
     # ---- folders -------------------------------------------------------
     def add_folder(self, folder: str) -> str:
@@ -151,8 +199,8 @@ class Store:
                         }
             for vid, rec in found.items():
                 m = self.meta_cache.get(vid)
-                if m and m.get("sig") == rec["sig"]:
-                    rec["duration"] = m.get("duration")
+                if m and m.get("sig") == rec["sig"] and m.get("v") == PROBE_VERSION:
+                    rec["probe"] = m["probe"]
             with self.lock:
                 self.videos = found
                 self.last_scan = time.time()
@@ -161,14 +209,54 @@ class Store:
                 self.scanning = False
 
 
+# ---------------------------------------------------------------------------
+def _num(x, default=0.0):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+def _rate(s):
+    try:
+        a, b = str(s).split("/")
+        return float(a) / float(b) if float(b) else 0.0
+    except (ValueError, ZeroDivisionError):
+        return _num(s)
+
+
+def video_codec_string(v) -> str:
+    """RFC 6381 codec string for a video stream, or '' if browsers can't take it."""
+    codec, pix = v.get("codec_name"), v.get("pix_fmt", "")
+    level = int(_num(v.get("level"), 0))
+    if codec == "h264" and pix in BROWSER_PIXFMTS:
+        prof = H264_PROFILES.get(v.get("profile", ""))
+        if prof and level > 0:
+            constraint = "e0" if v.get("profile") == "Constrained Baseline" else "00"
+            return f"avc1.{prof}{constraint}{level:02x}"
+    if codec == "hevc" and pix in BROWSER_PIXFMTS_10:
+        main10 = "10" in v.get("profile", "") or "10" in pix
+        return f"hvc1.{2 if main10 else 1}.{4 if main10 else 6}.L{max(level, 30)}.B0"
+    if codec == "vp9" and pix in BROWSER_PIXFMTS_10:
+        return "vp09.02.10.10" if "10" in pix else "vp09.00.10.08"
+    if codec == "vp8" and pix in BROWSER_PIXFMTS:
+        return "vp8"
+    if codec == "av1" and pix in BROWSER_PIXFMTS_10:
+        return "av01.0.08M.10" if "10" in pix else "av01.0.08M.08"
+    return ""
+
+
 class Media:
-    """ffmpeg/ffprobe thumbnails, storyboards and durations, cached on disk."""
+    """ffprobe info, poster frames and live streams."""
 
     def __init__(self, store: Store):
         self.store = store
         self.pool = ThreadPoolExecutor(max_workers=max(2, min(4, (os.cpu_count() or 2))))
         self.inflight = {}
         self.inflight_lock = threading.Lock()
+        self.slots = {}  # "player" / "preview" / "hero" -> running ffmpeg
+        self.slots_lock = threading.Lock()
+        self._encoder = None
 
     @property
     def ffmpeg(self):
@@ -183,24 +271,76 @@ class Media:
                 return str(sib)
         return find_tool("ffprobe")
 
-    def duration(self, rec) -> float:
-        if rec.get("duration"):
-            return rec["duration"]
-        dur = 0.0
-        probe = self.ffprobe
-        if probe:
+    def encoder(self) -> str:
+        if self._encoder is None:
+            want = self.store.config.get("video_encoder") or ""
+            try:
+                out = subprocess.run([self.ffmpeg, "-hide_banner", "-encoders"], capture_output=True,
+                                     text=True, timeout=10).stdout
+            except (OSError, subprocess.SubprocessError):
+                out = ""
+            names = set(re.findall(r"^\s*V\S*\s+(\S+)", out, re.M))
+            self._encoder = ""
+            for cand in ([want] if want else []) + ["h264_videotoolbox", "libx264"]:
+                if cand in names:
+                    self._encoder = cand
+                    break
+        return self._encoder
+
+    # ---- probing -------------------------------------------------------
+    def probe(self, rec) -> dict:
+        if rec.get("probe"):
+            return rec["probe"]
+        info = {"duration": 0.0, "start": 0.0, "fps": 30.0, "width": 0, "height": 0, "interlaced": False,
+                "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": ""}
+        if self.ffprobe:
             try:
                 out = subprocess.run(
-                    [probe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", rec["path"]],
-                    capture_output=True, text=True, timeout=20,
-                ).stdout.strip()
-                dur = float(out) if out and out != "N/A" else 0.0
+                    [self.ffprobe, "-v", "error", "-of", "json", "-show_entries",
+                     "format=duration,start_time,format_name:stream=index,codec_type,codec_name,profile,level,"
+                     "pix_fmt,width,height,avg_frame_rate,r_frame_rate,field_order:stream_disposition=attached_pic",
+                     rec["path"]],
+                    capture_output=True, text=True, timeout=30).stdout
+                data = json.loads(out or "{}")
             except (subprocess.SubprocessError, ValueError, OSError):
-                dur = 0.0
-        rec["duration"] = dur
+                data = {}
+            fmt = data.get("format", {})
+            streams = data.get("streams", [])
+            v = next((s for s in streams if s.get("codec_type") == "video"
+                      and not (s.get("disposition") or {}).get("attached_pic")), None)
+            a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+            info["duration"] = _num(fmt.get("duration"))
+            info["start"] = _num(fmt.get("start_time"))
+            if v:
+                info["vcodec"] = v.get("codec_name", "")
+                info["width"], info["height"] = v.get("width", 0), v.get("height", 0)
+                fps = _rate(v.get("avg_frame_rate"))
+                if not (1 <= fps <= 240):
+                    fps = _rate(v.get("r_frame_rate"))
+                info["fps"] = fps if 1 <= fps <= 240 else 30.0
+                info["interlaced"] = v.get("field_order") in INTERLACED
+                info["video"] = video_codec_string(v)
+            if a:
+                info["acodec"] = a.get("codec_name", "")
+            ext, vstr, ac = rec["ext"], info["video"], info["acodec"]
+            # Direct: the file as it is, no work at all.
+            mime = DIRECT_CONTAINERS.get(ext)
+            if vstr and mime:
+                webm = mime == "video/webm"
+                if webm == vstr.startswith(("vp", "av01")) or (not webm and vstr.startswith("av01")):
+                    amap = {"aac": AAC, "mp3": "mp4a.6b", "alac": "alac", "flac": "flac",
+                            "opus": "opus", "vorbis": "vorbis"}
+                    if not ac:
+                        info["direct"] = f'{mime}; codecs="{vstr}"'
+                    elif ac in amap and webm == (ac in ("opus", "vorbis")):
+                        info["direct"] = f'{mime}; codecs="{vstr}, {amap[ac]}"'
+            # Copy: same video in a new wrapper (audio made AAC). Costs almost nothing.
+            if vstr.startswith(("avc1", "hvc1")):
+                info["copy"] = vstr
+        rec["probe"] = info
         with self.store.lock:
-            self.store.meta_cache[rec["id"]] = {"sig": rec["sig"], "duration": dur}
-        return dur
+            self.store.meta_cache[rec["id"]] = {"sig": rec["sig"], "v": PROBE_VERSION, "probe": info}
+        return info
 
     def _once(self, key, fn):
         """Run fn once per key even if many requests ask at the same time."""
@@ -224,11 +364,13 @@ class Media:
         def make():
             if out.exists():
                 return out
-            dur = self.duration(rec)
+            info = self.probe(rec)
+            dur = info["duration"]
             t = dur * 0.2 if dur > 1 else 0
             tmp = out.with_suffix(".part.jpg")
+            vf = ("yadif," if info["interlaced"] else "") + "scale=480:-2"
             cmd = [self.ffmpeg, "-loglevel", "error", "-y", "-ss", f"{t:.2f}", "-i", rec["path"],
-                   "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", str(tmp)]
+                   "-frames:v", "1", "-vf", vf, "-q:v", "4", str(tmp)]
             subprocess.run(cmd, capture_output=True, timeout=45)
             if not tmp.exists() and t:
                 cmd[5] = "0"
@@ -239,43 +381,101 @@ class Media:
 
         return self._once(("thumb", rec["id"]), make)
 
-    def storyboard(self, rec) -> Path:
-        """One wide JPEG with N frames side by side, for hover scrubbing."""
-        out = self.store.thumb_dir / f"{rec['id']}-{rec['sig']}-sb{STORYBOARD_FRAMES}.jpg"
-        if out.exists():
-            return out
+    # ---- live streams --------------------------------------------------
+    def keyframe_before(self, rec, t: float) -> float:
+        """Time of the last video keyframe at or before t (seconds from the start)."""
+        info = self.probe(rec)
+        if t <= 0.5:
+            return 0.0
+        base = info["start"]
+        for back in (20, 120, 900):
+            lo = max(0.0, t - back) + base
+            try:
+                out = subprocess.run(
+                    [self.ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals",
+                     f"{lo:.3f}%{t + base + 0.05:.3f}", "-show_entries", "packet=pts_time,flags",
+                     "-of", "csv=p=0", rec["path"]], capture_output=True, text=True, timeout=20).stdout
+            except (subprocess.SubprocessError, OSError):
+                return 0.0
+            keys = [_num(line.split(",")[0], -1) - base for line in out.splitlines()
+                    if "K" in line.split(",")[-1]]
+            keys = [k for k in keys if 0 <= k <= t + 0.001]
+            if keys:
+                return max(keys)
+            if lo <= base:
+                break
+        return 0.0
 
-        def make():
-            if out.exists():
-                return out
-            dur = self.duration(rec)
-            if dur <= 1:
-                return out
-            n = STORYBOARD_FRAMES
-            cmd = [self.ffmpeg, "-loglevel", "error", "-y"]
-            for i in range(n):
-                cmd += ["-ss", f"{dur * (i + 0.5) / n:.2f}", "-i", rec["path"]]
-            chains = "".join(
-                f"[{i}:v]scale=320:180:force_original_aspect_ratio=decrease,"
-                f"pad=320:180:(ow-iw)/2:(oh-ih)/2,setsar=1[v{i}];" for i in range(n))
-            chains += "".join(f"[v{i}]" for i in range(n)) + f"hstack=inputs={n}[out]"
-            tmp = out.with_suffix(".part.jpg")
-            cmd += ["-filter_complex", chains, "-map", "[out]", "-frames:v", "1", "-q:v", "5", str(tmp)]
-            subprocess.run(cmd, capture_output=True, timeout=60)
-            if tmp.exists():
-                tmp.replace(out)
-            return out
+    def stream_cmd(self, rec, start: float, mode: str, deint: bool, preview: bool, with_audio: bool):
+        """ffmpeg writing fragmented MP4 to stdout, starting exactly at `start`
+        (for copy mode that must be a keyframe). The page places it on the
+        timeline with that offset, so seeking and buffering work normally."""
+        info = self.probe(rec)
+        cmd = [self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error"]
+        if start > 0:
+            cmd += ["-ss", f"{start + (0.001 if mode == 'copy' else 0):.3f}"]
+        cmd += ["-i", rec["path"], "-map", "0:v:0", "-sn", "-dn"]
+        if preview:
+            cmd += ["-t", "40"]
+        if with_audio and info["acodec"]:
+            cmd += ["-map", "0:a:0", "-ac", "2"]
+            cmd += ["-c:a", "copy"] if info["acodec"] == "aac" else ["-c:a", "aac", "-b:a", "192k"]
+        else:
+            cmd += ["-an"]
+        if mode == "copy" and info["copy"] and not deint:
+            cmd += ["-c:v", "copy"]
+            if info["vcodec"] == "hevc":
+                cmd += ["-tag:v", "hvc1"]
+        else:
+            filters = []
+            if deint:
+                filters.append("bwdif=mode=send_field")
+            if preview:
+                filters.append("scale=-2:'min(360,ih)'")
+            filters.append("format=yuv420p")
+            fps = info["fps"] * (2 if deint else 1)
+            gop = max(12, int(round(fps * (1 if preview else 2))))
+            cmd += ["-vf", ",".join(filters)]
+            enc = self.encoder()
+            if enc == "h264_videotoolbox":
+                px = max(1, info["width"] * info["height"])
+                rate = 1.5e6 if preview else max(4e6, min(25e6, px * fps * 0.12))
+                cmd += ["-c:v", enc, "-realtime", "1", "-b:v", str(int(rate)), "-profile:v", "high",
+                        "-g", str(gop)]
+            else:
+                cmd += ["-c:v", "libx264", "-preset", "ultrafast" if preview else "veryfast",
+                        "-crf", "28" if preview else "20", "-profile:v", "high", "-g", str(gop),
+                        "-keyint_min", str(gop), "-sc_threshold", "0"]
+        cmd += ["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "1000000",
+                "-f", "mp4", "pipe:1"]
+        return cmd
 
-        return self._once(("sb", rec["id"]), make)
+    def claim(self, slot: str, proc):
+        """One stream per slot: starting a new one stops the old one."""
+        with self.slots_lock:
+            old = self.slots.get(slot)
+            self.slots[slot] = proc
+        if old and old.poll() is None:
+            old.kill()
+
+    def release(self, slot: str, proc):
+        with self.slots_lock:
+            if self.slots.get(slot) is proc:
+                del self.slots[slot]
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 class Player:
-    """Hands playback to mpv. Reuses one mpv window over its IPC socket."""
+    """Optional: hand a title to mpv. Reuses one mpv window over its IPC socket."""
 
     def __init__(self, store: Store):
         self.store = store
         self.sock_path = str(Path(tempfile.gettempdir()) / f"homestudio-mpv-{os.getuid()}.sock")
-        self.proc = None
 
     @property
     def mpv(self):
@@ -294,31 +494,25 @@ class Player:
         except OSError:
             return False
 
-    def play(self, paths, shuffle=False):
+    def play(self, path, start=0.0):
         mpv = self.mpv
         if not mpv:
-            raise RuntimeError("mpv was not found. Install it with: brew install mpv")
-        paths = list(paths)
-        if shuffle:
-            random.shuffle(paths)
-        fd, playlist = tempfile.mkstemp(prefix="homestudio-", suffix=".m3u")
-        with os.fdopen(fd, "w") as f:
-            f.write("\n".join(paths) + "\n")
-
-        # mpv reads the list right away; tidy it up a little later.
-        threading.Timer(120, lambda: os.path.exists(playlist) and os.unlink(playlist)).start()
-
+            raise RuntimeError("mpv isn't installed (brew install mpv)")
         reuse = self.store.config.get("reuse_mpv_window", True)
-        if reuse and self._ipc([["loadlist", playlist, "replace"], ["set_property", "pause", False]]):
-            return {"via": "existing mpv window", "count": len(paths)}
-
-        args = [mpv, "--force-window=immediate", f"--playlist={playlist}", "--title=${filename} - " + APP_NAME]
+        opts = f"start={start:.2f}" if start > 1 else ""
+        cmds = [["loadfile", path, "replace", -1, opts] if opts else ["loadfile", path, "replace"],
+                ["set_property", "pause", False]]
+        if reuse and self._ipc(cmds):
+            return {"via": "existing mpv window"}
+        args = [mpv, "--force-window=immediate", "--title=${filename} - " + APP_NAME]
+        if start > 1:
+            args.append(f"--start={start:.2f}")
         if reuse:
             args.append(f"--input-ipc-server={self.sock_path}")
-        args += list(self.store.config.get("mpv_extra_args") or [])
-        self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL, start_new_session=True)
-        return {"via": "new mpv window", "count": len(paths)}
+        args += list(self.store.config.get("mpv_extra_args") or []) + ["--", path]
+        subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return {"via": "new mpv window"}
 
 
 def pick_folder_dialog() -> str:
@@ -339,7 +533,8 @@ def reveal(path: str):
 
 # ---------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeStudio/1.0"
+    server_version = "HomeStudio/2.0"
+    protocol_version = "HTTP/1.1"
     store: Store = None
     media: Media = None
     player: Player = None
@@ -361,15 +556,18 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return origin in {f"http://127.0.0.1:{self.port}", f"http://localhost:{self.port}"}
 
+    def _common_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; "
+                         "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+
     def _send(self, code, body: bytes, ctype: str, extra=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-                         "connect-src 'self'; frame-ancestors 'none'")
+        self._common_headers()
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -394,6 +592,96 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw or b"{}")
 
+    # ---- media ---------------------------------------------------------
+    def _serve_original(self, rec):
+        """The file itself, with byte ranges so the browser can seek."""
+        try:
+            size = os.path.getsize(rec["path"])
+            f = open(rec["path"], "rb")
+        except OSError:
+            return self._send(404, b"not found", "text/plain")
+        with f:
+            start, end = 0, size - 1
+            m = re.match(r"bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+            partial = bool(m and (m.group(1) or m.group(2)))
+            if partial:
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:
+                    start = max(0, size - int(m.group(2)))
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            self.send_response(206 if partial else 200)
+            self.send_header("Content-Type", DIRECT_CONTAINERS.get(rec["ext"], "application/octet-stream"))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if partial:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Cache-Control", "no-cache")
+            self._common_headers()
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            f.seek(start)
+            left = end - start + 1
+            try:
+                while left > 0:
+                    chunk = f.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+
+    def _serve_stream(self, rec, query):
+        q = {k: v[0] for k, v in parse_qs(query).items()}
+        slot = q.get("slot") if q.get("slot") in ("player", "preview", "hero") else "player"
+        mode, t = q.get("mode", "transcode"), max(0.0, _num(q.get("t")))
+        if mode == "copy" and not self.media.probe(rec)["copy"]:
+            mode = "transcode"
+        start = self.media.keyframe_before(rec, t) if mode == "copy" and q.get("deint") != "1" else t
+        cmd = self.media.stream_cmd(rec, start, mode, q.get("deint") == "1",
+                                    q.get("preview") == "1", with_audio=q.get("audio") != "0")
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                stdin=subprocess.DEVNULL, bufsize=0)
+        self.media.claim(slot, proc)
+        self.close_connection = True
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.send_header("X-Stream-Start", f"{start:.3f}")
+            self.send_header("X-Stream-Mode", mode)
+            self._common_headers()
+            self.end_headers()
+            while True:
+                chunk = proc.stdout.read(256 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.media.release(slot, proc)
+
+    def _video_out(self, r):
+        w = self.store.watch.get(r["id"], {})
+        p = r.get("probe") or {}
+        out = {k: r.get(k) for k in ("id", "path", "root", "rel", "name", "ext", "group", "size", "mtime")}
+        out["duration"] = p.get("duration")
+        out["pos"] = w.get("pos", 0)
+        out["watched"] = bool(w.get("watched"))
+        out["last"] = w.get("last", 0)
+        return out
+
     def do_GET(self):
         if not self._host_ok():
             return self._send(403, b"forbidden", "text/plain")
@@ -414,38 +702,39 @@ class Handler(BaseHTTPRequestHandler):
             s = self.store
             with s.lock:
                 vids = sorted(s.videos.values(), key=lambda r: r["rel"].lower())
-                out = [{k: r.get(k) for k in ("id", "path", "root", "rel", "name", "ext", "group",
-                                              "size", "mtime", "duration")} for r in vids]
                 return self._json({
                     "folders": s.config["folders"],
-                    "videos": out,
+                    "videos": [self._video_out(r) for r in vids],
                     "scanning": s.scanning,
                     "last_scan": s.last_scan,
                     "mpv": bool(self.player.mpv),
                     "ffmpeg": bool(self.media.ffmpeg),
-                    "reuse_mpv_window": s.config.get("reuse_mpv_window", True),
+                    "encoder": self.media.encoder() if self.media.ffmpeg else "",
                 })
-        if p.startswith("/thumb/") or p.startswith("/storyboard/"):
-            vid = p.rsplit("/", 1)[-1].split(".")[0]
-            rec = self.store.videos.get(vid)
-            if not rec or not self.media.ffmpeg:
+        parts = p.strip("/").split("/")
+        kind = "probe" if p.startswith("/api/probe/") else parts[0]
+        if kind in ("probe", "media", "stream", "thumb") and len(parts) in (2, 3):
+            rec = self.store.videos.get(parts[-1].split(".")[0])
+            if not rec:
                 return self._send(404, b"not found", "text/plain")
+            if kind == "probe":
+                info = dict(self.media.probe(rec))
+                info["id"] = rec["id"]
+                info["pos"] = self.store.watch.get(rec["id"], {}).get("pos", 0)
+                return self._json(info)
+            if kind == "media":
+                return self._serve_original(rec)
+            if not self.media.ffmpeg:
+                return self._send(404, b"ffmpeg missing", "text/plain")
+            if kind == "stream":
+                return self._serve_stream(rec, url.query)
             try:
-                f = self.media.thumb(rec) if p.startswith("/thumb/") else self.media.storyboard(rec)
+                f = self.media.thumb(rec)
             except Exception:
                 return self._send(500, b"thumbnail failed", "text/plain")
             if not f.exists():
                 return self._send(404, b"no frame", "text/plain")
             return self._file(f, "image/jpeg")
-        if p == "/api/meta":
-            ids = parse_qs(url.query).get("ids", [""])[0].split(",")
-            out = {}
-            for vid in ids[:200]:
-                rec = self.store.videos.get(vid)
-                if rec:
-                    out[vid] = self.media.duration(rec)
-            self.store.save_meta()
-            return self._json(out)
         return self._send(404, b"not found", "text/plain")
 
     do_HEAD = do_GET
@@ -462,12 +751,24 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         s = self.store
         try:
-            if p == "/api/play":
-                ids = body.get("ids") or []
-                paths = [s.videos[i]["path"] for i in ids if i in s.videos]
-                if not paths:
+            if p == "/api/progress":
+                vid = body.get("id", "")
+                if vid in s.videos:
+                    if body.get("start"):
+                        s.started(vid)
+                    else:
+                        s.record_progress(vid, _num(body.get("pos")), _num(body.get("dur")))
+                return self._json({"ok": True})
+            if p == "/api/mark":
+                if body.get("id") in s.videos:
+                    s.mark(body["id"], bool(body.get("watched")))
+                    s.flush_watch()
+                return self._json({"ok": True})
+            if p == "/api/mpv":
+                rec = s.videos.get(body.get("id", ""))
+                if not rec:
                     return self._json({"error": "nothing to play"}, 400)
-                return self._json(self.player.play(paths, shuffle=bool(body.get("shuffle"))))
+                return self._json(self.player.play(rec["path"], start=_num(body.get("start"))))
             if p == "/api/folders/add":
                 folder = body.get("path") or pick_folder_dialog()
                 if not folder:
@@ -487,11 +788,6 @@ class Handler(BaseHTTPRequestHandler):
                 if rec:
                     reveal(rec["path"])
                 return self._json({"ok": bool(rec)})
-            if p == "/api/settings":
-                if "reuse_mpv_window" in body:
-                    s.config["reuse_mpv_window"] = bool(body["reuse_mpv_window"])
-                s.save_config()
-                return self._json({"ok": True})
             if p == "/api/quit":
                 self._json({"ok": True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
@@ -501,11 +797,18 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, b"not found", "text/plain")
 
 
+def open_url(url: str):
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    if shutil.which(opener):
+        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Home Studio local video library")
     ap.add_argument("--port", type=int, default=int(os.environ.get("HOMESTUDIO_PORT", DEFAULT_PORT)))
     ap.add_argument("--data-dir", default=os.environ.get("HOMESTUDIO_DATA", str(default_data_dir())))
     ap.add_argument("--add-folder", action="append", default=[], help="add a library folder and exit")
+    ap.add_argument("--open", action="store_true", help="open the site in your browser once running")
     args = ap.parse_args()
 
     store = Store(Path(args.data_dir))
@@ -514,20 +817,33 @@ def main():
     if args.add_folder:
         return
 
-    Handler.store, Handler.media, Handler.player, Handler.port = store, Media(store), Player(store), args.port
-    store.scan()
-    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    url = f"http://127.0.0.1:{args.port}/"
+    media = Media(store)
+    Handler.store, Handler.media, Handler.player, Handler.port = store, media, Player(store), args.port
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError:
+        print(f"{APP_NAME}: already running at {url}", flush=True)
+        if args.open:
+            open_url(url)
+        return
     httpd.daemon_threads = True
+    store.scan()
     print(f"{APP_NAME}: {len(store.videos)} videos in {len(store.config['folders'])} folder(s)")
-    print(f"{APP_NAME}: http://127.0.0.1:{args.port}  (Ctrl+C to stop)", flush=True)
+    print(f"{APP_NAME}: {url}  (Ctrl+C to stop)", flush=True)
+    if args.open:
+        open_url(url)
 
-    def warm():
-        # Fill in durations in the background so cards show lengths soon.
+    def background():
+        # Probe new files so lengths and play modes are ready; save watch history.
         for rec in list(store.videos.values()):
-            if not rec.get("duration"):
-                Handler.media.duration(rec)
+            if not rec.get("probe"):
+                media.probe(rec)
         store.save_meta()
-    threading.Thread(target=warm, daemon=True).start()
+        while True:
+            time.sleep(5)
+            store.flush_watch()
+    threading.Thread(target=background, daemon=True).start()
 
     try:
         httpd.serve_forever()
@@ -535,6 +851,11 @@ def main():
         pass
     finally:
         store.save_meta()
+        store.flush_watch()
+        with media.slots_lock:
+            for proc in media.slots.values():
+                if proc.poll() is None:
+                    proc.kill()
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@
     <kbd id="count" class="count"></kbd>
   </div>
   <nav class="actions">
-    <button id="shuffleBtn" class="btn ghost" title="Shuffle everything shown in mpv (Shift+Enter)">
+    <button id="shuffleBtn" class="btn ghost" title="Shuffle everything shown (Shift+Enter)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3c4 0 6 10 10 10h5M3 17h3c1.6 0 2.8-1.6 3.9-3.6M14 9.6C15 8.2 16 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>Shuffle</span>
     </button>
@@ -33,6 +33,32 @@
 </header>
 
 <main id="main"></main>
+
+
+<section id="player" class="player" hidden>
+  <video playsinline preload="auto"></video>
+  <div class="p-spinner"></div>
+  <div class="p-osd"></div>
+  <div class="p-top">
+    <button class="p-close btn ghost icon" title="Close (q)">✕</button>
+    <div class="p-head"><div class="p-title"></div><div class="p-sub"></div></div>
+    <div class="p-badges"></div>
+  </div>
+  <div class="p-bottom">
+    <div class="p-bar"><div class="p-buf"></div><div class="p-fill"></div><div class="p-tip"></div></div>
+    <div class="p-row">
+      <button class="p-prev btn ghost icon" title="Previous (&lt;)"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <button class="p-play btn ghost icon" title="Play / pause (space)"><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
+      <button class="p-next btn ghost icon" title="Next (&gt;)"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <span class="p-time">0:00 / 0:00</span>
+      <span class="spacer"></span>
+      <button class="p-mute btn ghost icon" title="Mute (m)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <input class="p-vol" type="range" min="0" max="1" step="0.01" title="Volume (9 / 0)">
+      <button class="p-mpv btn ghost" title="Open this title in mpv at the same spot">Open in mpv</button>
+      <button class="p-full btn ghost icon" title="Fullscreen (f)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+  </div>
+</section>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -50,7 +76,6 @@
     <button id="addPath" class="btn">Add</button>
   </div>
   <div class="sheet-foot">
-    <label class="switch"><input id="reuseToggle" type="checkbox"> <span>Reuse one mpv window (clicking a new title replaces what's playing)</span></label>
     <div class="spacer"></div>
     <button id="rescan" class="btn ghost">Rescan</button>
     <button id="quit" class="btn ghost danger" title="Stop the local server">Quit Home Studio</button>
@@ -68,21 +93,25 @@
     <dt><kbd>Enter</kbd></dt><dd>Play the selected (or first) result</dd>
     <dt><kbd>Shift</kbd>+<kbd>Enter</kbd></dt><dd>Shuffle everything shown</dd>
     <dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>Move between titles</dd>
-    <dt><kbd>R</kbd></dt><dd>Reveal selected file in Finder</dd>
+    <dt><kbd>W</kbd> · <kbd>R</kbd></dt><dd>Toggle watched · show file in Finder</dd>
     <dt><kbd>Esc</kbd></dt><dd>Clear search</dd>
   </dl>
-  <h3>In the mpv window (your usual keys)</h3>
+  <h3>While playing (mpv's keys)</h3>
   <dl class="keys">
+    <dt><kbd>Space</kbd> or <kbd>p</kbd></dt><dd>Pause</dd>
     <dt><kbd>.</kbd> <kbd>,</kbd></dt><dd>Frame forward / back</dd>
-    <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Slower / faster (<kbd>Backspace</kbd> resets)</dd>
+    <dt><kbd>[</kbd> <kbd>]</kbd> · <kbd>{</kbd> <kbd>}</kbd></dt><dd>Slower / faster · halve / double (<kbd>Backspace</kbd> resets)</dd>
     <dt><kbd>d</kbd></dt><dd>Toggle deinterlace</dd>
-    <dt><kbd>m</kbd></dt><dd>Mute</dd>
-    <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd></dt><dd>Next / previous in the shuffle</dd>
-    <dt><kbd>Space</kbd> · <kbd>←</kbd><kbd>→</kbd> · <kbd>q</kbd></dt><dd>Pause · seek · quit</dd>
+    <dt><kbd>m</kbd> · <kbd>9</kbd> <kbd>0</kbd></dt><dd>Mute · volume down / up</dd>
+    <dt><kbd>←</kbd> <kbd>→</kbd> · <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Seek 5 s · 1 min (hold <kbd>Shift</kbd> for 1 s / 5 s)</dd>
+    <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous in the list</dd>
+    <dt><kbd>l</kbd> · <kbd>o</kbd></dt><dd>A-B loop · show position</dd>
+    <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
   </dl>
-  <p class="muted">Your own <code>~/.config/mpv/input.conf</code> still applies.</p>
+  <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
 </dialog>
 
+<script src="/static/player.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

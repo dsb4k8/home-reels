@@ -87,11 +87,14 @@ function card(v, ts) {
   img.addEventListener("load", () => img.classList.add("loaded"));
   img.addEventListener("error", () => img.remove());
   if (state.ffmpeg) img.src = `/thumb/${v.id}.jpg`;
-  const sb = el("div", { class: "sb" }), bar = el("div", { class: "bar" });
+  const prog = v.pos > 0 && v.duration && !v.watched
+    ? progBar(v.pos / v.duration) : null;
   const thumb = el("div", { class: "thumb" },
-    el("div", { class: "ph", text: v.ext }), img, sb, bar,
+    el("div", { class: "ph", text: v.ext }), img,
     el("span", { class: "ext", text: v.ext }),
+    v.watched ? el("span", { class: "seen", title: "Watched (W to toggle)", text: "✓" }) : null,
     v.duration ? el("span", { class: "dur", text: fmtDur(v.duration) }) : null,
+    prog,
     el("div", { class: "play" }, el("i")));
   const rel = v.rel.includes("/") ? v.rel.slice(0, v.rel.lastIndexOf("/")) : v.root.split("/").pop();
   const c = el("div", { class: "card", role: "button", tabindex: "0", "data-id": v.id, title: v.path },
@@ -102,31 +105,14 @@ function card(v, ts) {
     el("div", { class: "sub" }, highlight(rel, ts)));
   c.addEventListener("click", () => play([v.id], false));
   c.addEventListener("focus", () => select(c, false));
-
-  // Hover scrubbing: move the mouse across the thumbnail to flip through frames.
-  let sbLoaded = false, sbReady = false, lastF = 0, hovering = false;
-  const showFrame = () => {
-    if (!sbReady || !hovering) return;
-    const i = Math.floor(lastF * 8);
-    sb.style.backgroundPosition = `${(i / 7) * 100}% 0`;
-    bar.style.width = `${lastF * 100}%`;
-    c.classList.add("scrub");
-  };
-  thumb.addEventListener("mousemove", (e) => {
-    if (!state.ffmpeg || !v.duration || v.duration < 2) return;
-    hovering = true;
-    const r = thumb.getBoundingClientRect();
-    lastF = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width));
-    if (!sbLoaded) {
-      sbLoaded = true;
-      const pre = new Image();
-      pre.onload = () => { sb.style.backgroundImage = `url(/storyboard/${v.id}.jpg)`; sbReady = true; showFrame(); };
-      pre.src = `/storyboard/${v.id}.jpg`;
-    }
-    showFrame();
-  });
-  thumb.addEventListener("mouseleave", () => { hovering = false; c.classList.remove("scrub"); });
+  thumb.addEventListener("mouseenter", () => previewer.start(thumb, v.id, v.pos > 15 && !v.watched ? v.pos / v.duration : 0.2));
+  thumb.addEventListener("mouseleave", () => previewer.stop());
   return c;
+}
+
+function progBar(f) {
+  const i = el("i"); i.style.width = `${Math.min(100, f * 100).toFixed(1)}%`;
+  return el("div", { class: "prog" }, i);
 }
 
 function row(title, vids, ts, onSee) {
@@ -140,14 +126,14 @@ function row(title, vids, ts, onSee) {
 // ---------------------------------------------------------------- render
 function render() {
   const ts = terms();
+  previewer.stop(); heroPreview.stop();
   main.replaceChildren();
   $("#count").textContent = "";
 
   if (!state.folders.length) return renderEmpty();
 
   const notices = [];
-  if (!state.mpv) notices.push("mpv isn't installed, so titles can't play yet. In Terminal: brew install mpv");
-  if (!state.ffmpeg) notices.push("ffmpeg isn't installed, so there are no thumbnails. In Terminal: brew install ffmpeg");
+  if (!state.ffmpeg) notices.push("ffmpeg isn't installed, so there are no posters and only mp4/mov/webm files can play. In Terminal: brew install ffmpeg");
   for (const n of notices) main.append(el("div", { class: "notice", text: n }));
 
   if (ts.length) return renderResults(ts);
@@ -173,8 +159,11 @@ function render() {
         el("button", { class: "btn light big", onclick: () => play([h.id]) }, svg(ICON_PLAY), "Play"),
         el("button", { class: "btn big", onclick: () => play(vids.map((v) => v.id), true) }, svg(ICON_SHUFFLE), `Shuffle all ${vids.length}`),
         el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { state.heroId = null; render(); } }, "↻")))));
+  if (!player.open) heroPreview.start(heroBg, h.id, 0.1);
 
   const recent = [...vids].sort((a, b) => b.mtime - a.mtime);
+  const cont = vids.filter((v) => v.pos > 0 && !v.watched).sort((a, b) => b.last - a.last);
+  main.append(row("Continue watching", cont, ts));
   main.append(row("Recently added", recent, ts));
 
   const groups = new Map();
@@ -217,12 +206,26 @@ function renderEmpty() {
 }
 
 // ---------------------------------------------------------------- actions
-async function play(ids, shuffle = false) {
+function play(ids, shuffle = false) {
   if (!ids.length) return;
-  try {
-    const r = await api("/api/play", { ids, shuffle });
-    toast(ids.length === 1 ? "Playing in mpv" : `${shuffle ? "Shuffling" : "Playing"} ${r.count} in mpv`);
-  } catch (e) { toast(e.message, true); }
+  ids = [...ids];
+  if (shuffle) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  previewer.stop(); heroPreview.stop();
+  player.play(ids, 0);
+  if (shuffle) toast(`Shuffling ${ids.length}`);
+}
+async function toggleWatched(id) {
+  const v = state.byId.get(id); if (!v) return;
+  await api("/api/mark", { id, watched: !v.watched });
+  toast(v.watched ? "Marked unwatched" : "Marked watched");
+  await refresh(id);
+}
+async function refresh(selectId) {
+  const y = window.scrollY;
+  await load();
+  window.scrollTo(0, y);
+  const c = selectId && document.querySelector(`.card[data-id="${selectId}"]`);
+  if (c) select(c, true, false);
 }
 async function revealId(id) { try { await api("/api/reveal", { id }); } catch (e) { toast(e.message, true); } }
 
@@ -269,6 +272,7 @@ function move(dir) {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (player.open) { player.key(e); return; }
   if (document.querySelector("dialog[open]")) return;
   const inSearch = document.activeElement === q;
   const typing = inSearch || (document.activeElement && document.activeElement.tagName === "INPUT");
@@ -288,6 +292,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); if (inSearch) q.blur(); move(arrows[e.key]); return;
   }
   if (!typing && (e.key === "r" || e.key === "R") && selected && !e.metaKey && !e.ctrlKey) { revealId(selected.dataset.id); return; }
+  if (!typing && (e.key === "w" || e.key === "W") && selected && !e.metaKey && !e.ctrlKey) { toggleWatched(selected.dataset.id); return; }
   // Start typing anywhere to search.
   if (!typing && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { q.focus(); }
 });
@@ -314,7 +319,6 @@ function renderFolders() {
 }
 function openLibrary() {
   renderFolders();
-  $("#reuseToggle").checked = state.reuse;
   const d = $("#libraryDlg"); if (!d.open) d.showModal();
   history.replaceState(null, "", location.pathname + location.search + "#library");
 }
@@ -333,7 +337,6 @@ $("#pickFolder").addEventListener("click", () => addFolder(""));
 $("#addPath").addEventListener("click", () => { const p = $("#folderPath").value.trim(); if (p) addFolder(p); });
 $("#folderPath").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#addPath").click(); } });
 $("#rescan").addEventListener("click", async () => { const r = await api("/api/rescan", {}); await load(); renderFolders(); toast(`${r.count} videos`); });
-$("#reuseToggle").addEventListener("change", (e) => { state.reuse = e.target.checked; api("/api/settings", { reuse_mpv_window: state.reuse }); });
 $("#quit").addEventListener("click", async () => {
   await api("/api/quit", {}).catch(() => {});
   $("#libraryDlg").close();
@@ -341,11 +344,22 @@ $("#quit").addEventListener("click", async () => {
     el("p", { text: "Open the Home Studio app again whenever you want it back." })));
 });
 
+// ---------------------------------------------------------------- player
+const previewer = new Previewer("preview", 350);
+const heroPreview = new Previewer("hero", 1500);
+let lastPlayed = null;
+const player = new PlayerUI({
+  videoById: (id) => state.byId.get(id),
+  hasMpv: () => state.mpv,
+  onProgress: (id, pos, dur) => { const v = state.byId.get(id); if (v) { v.pos = pos; lastPlayed = id; } },
+  onClose: () => { refresh(lastPlayed || player.id); },
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) { previewer.stop(); heroPreview.stop(); } });
+
 // ---------------------------------------------------------------- load
 async function load() {
   const d = await api("/api/library");
   state.folders = d.folders; state.mpv = d.mpv; state.ffmpeg = d.ffmpeg; state.scanning = d.scanning;
-  state.reuse = d.reuse_mpv_window;
   state.videos = d.videos.map((v) => ({ ...v, _hay: v.rel.toLowerCase() }));
   state.byId = new Map(state.videos.map((v) => [v.id, v]));
   render();
