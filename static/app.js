@@ -56,6 +56,13 @@ function toast(msg, err = false) {
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const r = await fetch(path, opts);
+  if (r.status === 403 && !sessionStorage.getItem("hs-reloaded")) {
+    // Home Studio was restarted, so this page's key is stale: reload once to get a new one.
+    sessionStorage.setItem("hs-reloaded", "1");
+    location.reload();
+    await new Promise(() => {});
+  }
+  if (r.ok) sessionStorage.removeItem("hs-reloaded");
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
   return data;

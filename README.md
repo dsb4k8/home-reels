@@ -6,17 +6,29 @@ letters to find the thing on the tip of your tongue, and press Enter. It plays
 right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 `d` deinterlace, `m` mute and the rest.
 
-## Privacy
+## Privacy and security
 
 - The server listens on **127.0.0.1 only**; nothing on your network can reach it.
 - It makes **no outside requests**: no CDNs, web fonts, analytics or update checks.
   The page's Content-Security-Policy only allows loading from itself.
-- It refuses requests that don't address it as `127.0.0.1`/`localhost`, and
-  refuses cross-site POSTs, so a web page you visit can't poke at it.
+- **Other websites can't use it.** Each launch makes a new secret key that the
+  page receives as an HttpOnly, SameSite=Strict cookie, and every request except
+  the front page must carry it. On top of that, requests a browser marks as started by
+  another site (even another port on this Mac) are refused, the `Host` must be
+  `127.0.0.1`/`localhost` (blocks DNS-rebinding), POSTs from a foreign `Origin`
+  are refused, and there are no CORS headers. Tested with a page on another origin
+  trying fetch, form-style POST, `<img>` and `<video>`: all blocked.
+- **It only serves your videos.** Files are served by an id from the scan, never by
+  path; the scan only takes regular files that really live inside the folders you
+  added (a symlink pointing elsewhere is skipped). Static files are confined to `static/`.
 - Your videos are never copied or modified. The only things stored are one small
   poster per title (about 10 to 40 KB), the folder list and your watch history, all in
   `~/Library/Application Support/HomeStudio/`. Hover previews are streamed, not saved.
-- Python standard library only, and no third-party JavaScript.
+- Python standard library only, and no third-party JavaScript. Programs already
+  running as you on this Mac can reach 127.0.0.1 like any local app, but they could
+  read your files directly anyway.
+- `xattr -dr com.apple.quarantine` (below) only removes macOS's "downloaded from
+  the internet" tag from this folder's files. It doesn't open ports or change settings.
 
 ## Setup
 

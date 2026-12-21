@@ -8,11 +8,14 @@ extra is stored except one small poster image per title.
 """
 import argparse
 import hashlib
+import hmac
+import secrets
 import json
 import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -169,6 +172,7 @@ class Store:
                 root_p = Path(root)
                 if not root_p.is_dir():
                     continue
+                root_real = os.path.realpath(root)
                 for dirpath, dirnames, filenames in os.walk(root_p):
                     dirnames[:] = [d for d in dirnames if not d.startswith(".")]
                     for fn in filenames:
@@ -180,7 +184,12 @@ class Store:
                         full = os.path.join(dirpath, fn)
                         try:
                             st = os.stat(full)
+                            real = os.path.realpath(full)
                         except OSError:
+                            continue
+                        # Only regular files that really live inside this library
+                        # folder (a symlink pointing elsewhere is skipped).
+                        if not stat.S_ISREG(st.st_mode) or not (real == root_real or real.startswith(root_real + os.sep)):
                             continue
                         vid = hashlib.sha1(full.encode()).hexdigest()[:16]
                         rel = os.path.relpath(full, root_p)
@@ -539,6 +548,10 @@ class Handler(BaseHTTPRequestHandler):
     media: Media = None
     player: Player = None
     port: int = DEFAULT_PORT
+    # A fresh secret each launch. The page gets it as a SameSite=Strict, HttpOnly
+    # cookie, and every request except the front page must carry it, so other
+    # websites (which can't get the cookie sent) can't use the server at all.
+    token: str = secrets.token_urlsafe(32)
 
     def log_message(self, fmt, *args):
         if os.environ.get("HOMESTUDIO_DEBUG"):
@@ -550,6 +563,27 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
 
+    @property
+    def cookie_name(self):
+        return f"homestudio_{self.port}"
+
+    def _token_ok(self) -> bool:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == self.cookie_name and hmac.compare_digest(v.encode(), self.token.encode()):
+                return True
+        return False
+
+    def _site_ok(self) -> bool:
+        # Browsers label every request with where it came from. Refuse anything
+        # started by another site, even another port on this machine.
+        return self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none")
+
+    def _deny(self):
+        self.close_connection = True
+        self._send(403, b"Forbidden. Open Home Studio at http://127.0.0.1:%d/ in your browser." % self.port,
+                   "text/plain; charset=utf-8")
+
     def _origin_ok(self) -> bool:
         origin = self.headers.get("Origin")
         if origin is None:
@@ -559,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
     def _common_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; "
                          "script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
@@ -586,8 +622,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body, ctype, {"Cache-Control": "max-age=86400" if cache else "no-cache"})
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 5_000_000:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 1_000_000 or n < 0:
+            self.close_connection = True
             raise ValueError("too large")
         raw = self.rfile.read(n) if n else b"{}"
         return json.loads(raw or b"{}")
@@ -683,12 +723,20 @@ class Handler(BaseHTTPRequestHandler):
         return out
 
     def do_GET(self):
-        if not self._host_ok():
-            return self._send(403, b"forbidden", "text/plain")
+        if not self._host_ok() or not self._site_ok():
+            return self._deny()
         url = urlparse(self.path)
         p = url.path
         if p == "/" or p == "/index.html":
-            return self._file(STATIC_DIR / "index.html", "text/html; charset=utf-8", cache=False)
+            try:
+                body = (STATIC_DIR / "index.html").read_bytes()
+            except OSError:
+                return self._send(404, b"not found", "text/plain")
+            return self._send(200, body, "text/html; charset=utf-8", {
+                "Cache-Control": "no-store",
+                "Set-Cookie": f"{self.cookie_name}={self.token}; Path=/; HttpOnly; SameSite=Strict"})
+        if not self._token_ok():
+            return self._deny()
         if p.startswith("/static/"):
             name = unquote(p[len("/static/"):])
             target = (STATIC_DIR / name).resolve()
@@ -740,13 +788,17 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        if not self._host_ok() or not self._origin_ok():
-            return self._send(403, b"forbidden", "text/plain")
-        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-            return self._send(415, b"json only", "text/plain")
         try:
-            body = self._body()
+            body = self._body()  # always read it, so a refused request can't leak into the next one
         except ValueError:
+            body = None
+        if not self._host_ok() or not self._site_ok() or not self._origin_ok() or not self._token_ok():
+            return self._deny()
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            self.close_connection = True
+            return self._send(415, b"json only", "text/plain")
+        if not isinstance(body, dict):
+            self.close_connection = True
             return self._json({"error": "bad request"}, 400)
         p = urlparse(self.path).path
         s = self.store
