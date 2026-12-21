@@ -1,0 +1,380 @@
+"use strict";
+// Home Studio front end. No frameworks, no network beyond 127.0.0.1.
+
+const $ = (s, el = document) => el.querySelector(s);
+const main = $("#main");
+const q = $("#q");
+const ROW_LIMIT = 40;
+const GRID_PAGE = 240;
+
+const state = {
+  folders: [], videos: [], byId: new Map(), mpv: true, ffmpeg: true, scanning: false,
+  shown: [],          // videos currently on screen, in order (what Shuffle / Enter use)
+  gridLimit: GRID_PAGE,
+  heroId: null,
+};
+
+// ---------------------------------------------------------------- helpers
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null) n.append(c.nodeType ? c : document.createTextNode(c));
+  return n;
+}
+const svg = (inner) => { const t = document.createElement("template");
+  t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`; return t.content.firstChild; };
+const ICON_FOLDER = '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>';
+const ICON_PLAY = '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>';
+const ICON_SHUFFLE = '<path d="M3 7h3c4 0 6 10 10 10h5M3 17h3c1.6 0 2.8-1.6 3.9-3.6M14 9.6C15 8.2 16 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+
+function fmtDur(s) {
+  if (!s) return "";
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+}
+function fmtSize(b) {
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return `${b.toFixed(b < 10 && i ? 1 : 0)} ${u[i]}`;
+}
+function fmtDate(t) { return new Date(t * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $("#toast");
+  t.textContent = msg; t.classList.toggle("err", err); t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), err ? 4500 : 1800);
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+// Highlight every search term inside text, safely (no innerHTML).
+function highlight(text, terms) {
+  if (!terms.length) return [text];
+  const low = text.toLowerCase(), marks = new Array(text.length).fill(false);
+  for (const t of terms) { let i = low.indexOf(t); while (i !== -1) { for (let k = i; k < i + t.length; k++) marks[k] = true; i = low.indexOf(t, i + 1); } }
+  const out = []; let buf = "", on = false;
+  for (let i = 0; i <= text.length; i++) {
+    const m = i < text.length && marks[i];
+    if (i === text.length || m !== on) { if (buf) out.push(on ? el("mark", { text: buf }) : buf); buf = ""; on = m; }
+    if (i < text.length) buf += text[i];
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- search
+// Same idea as `find -ipath "*term*"`: case-insensitive substring on the
+// path inside the library folder. Several words must all match, any order.
+function terms() { return q.value.toLowerCase().split(/\s+/).filter(Boolean); }
+function matches(v, ts) { const hay = v._hay; return ts.every((t) => hay.includes(t)); }
+
+// ---------------------------------------------------------------- cards
+function card(v, ts) {
+  const img = el("img", { alt: "", loading: "lazy", decoding: "async", draggable: "false" });
+  img.addEventListener("load", () => img.classList.add("loaded"));
+  img.addEventListener("error", () => img.remove());
+  if (state.ffmpeg) img.src = `/thumb/${v.id}.jpg`;
+  const sb = el("div", { class: "sb" }), bar = el("div", { class: "bar" });
+  const thumb = el("div", { class: "thumb" },
+    el("div", { class: "ph", text: v.ext }), img, sb, bar,
+    el("span", { class: "ext", text: v.ext }),
+    v.duration ? el("span", { class: "dur", text: fmtDur(v.duration) }) : null,
+    el("div", { class: "play" }, el("i")));
+  const rel = v.rel.includes("/") ? v.rel.slice(0, v.rel.lastIndexOf("/")) : v.root.split("/").pop();
+  const c = el("div", { class: "card", role: "button", tabindex: "0", "data-id": v.id, title: v.path },
+    thumb,
+    el("button", { class: "reveal", title: "Show in Finder (R)", tabindex: "-1",
+      onclick: (e) => { e.stopPropagation(); revealId(v.id); } }, svg(ICON_FOLDER)),
+    el("div", { class: "title" }, highlight(v.name, ts)),
+    el("div", { class: "sub" }, highlight(rel, ts)));
+  c.addEventListener("click", () => play([v.id], false));
+  c.addEventListener("focus", () => select(c, false));
+
+  // Hover scrubbing: move the mouse across the thumbnail to flip through frames.
+  let sbLoaded = false, sbReady = false, lastF = 0, hovering = false;
+  const showFrame = () => {
+    if (!sbReady || !hovering) return;
+    const i = Math.floor(lastF * 8);
+    sb.style.backgroundPosition = `${(i / 7) * 100}% 0`;
+    bar.style.width = `${lastF * 100}%`;
+    c.classList.add("scrub");
+  };
+  thumb.addEventListener("mousemove", (e) => {
+    if (!state.ffmpeg || !v.duration || v.duration < 2) return;
+    hovering = true;
+    const r = thumb.getBoundingClientRect();
+    lastF = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width));
+    if (!sbLoaded) {
+      sbLoaded = true;
+      const pre = new Image();
+      pre.onload = () => { sb.style.backgroundImage = `url(/storyboard/${v.id}.jpg)`; sbReady = true; showFrame(); };
+      pre.src = `/storyboard/${v.id}.jpg`;
+    }
+    showFrame();
+  });
+  thumb.addEventListener("mouseleave", () => { hovering = false; c.classList.remove("scrub"); });
+  return c;
+}
+
+function row(title, vids, ts, onSee) {
+  if (!vids.length) return null;
+  return el("section", { class: "row" },
+    el("div", { class: "row-head" }, el("h2", { text: title }),
+      onSee ? el("button", { class: "see", text: `See all ${vids.length} ›`, onclick: onSee }) : null),
+    el("div", { class: "strip" }, vids.slice(0, ROW_LIMIT).map((v) => card(v, ts))));
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  const ts = terms();
+  main.replaceChildren();
+  $("#count").textContent = "";
+
+  if (!state.folders.length) return renderEmpty();
+
+  const notices = [];
+  if (!state.mpv) notices.push("mpv isn't installed, so titles can't play yet. In Terminal: brew install mpv");
+  if (!state.ffmpeg) notices.push("ffmpeg isn't installed, so there are no thumbnails. In Terminal: brew install ffmpeg");
+  for (const n of notices) main.append(el("div", { class: "notice", text: n }));
+
+  if (ts.length) return renderResults(ts);
+
+  const vids = state.videos;
+  state.shown = vids;
+  if (!vids.length) {
+    main.append(el("div", { class: "noresults", text: state.scanning ? "Scanning your folders…" : "No videos found in your library folders yet." }));
+    return;
+  }
+
+  // Hero: a random pick each visit, so forgotten things resurface.
+  if (!state.heroId || !state.byId.has(state.heroId)) state.heroId = vids[Math.floor(Math.random() * vids.length)].id;
+  const h = state.byId.get(state.heroId);
+  const heroBg = el("div", { class: "hero-bg" });
+  if (state.ffmpeg) heroBg.style.backgroundImage = `url(/thumb/${h.id}.jpg)`;
+  main.append(el("section", { class: "hero" }, heroBg,
+    el("div", { class: "hero-body" },
+      el("div", { class: "hero-kicker", text: "From your library · " + h.group }),
+      el("h1", { text: h.name }),
+      el("div", { class: "meta", text: [fmtDur(h.duration), h.ext.toUpperCase(), fmtSize(h.size), fmtDate(h.mtime)].filter(Boolean).join("  ·  ") }),
+      el("div", { class: "row-btns" },
+        el("button", { class: "btn light big", onclick: () => play([h.id]) }, svg(ICON_PLAY), "Play"),
+        el("button", { class: "btn big", onclick: () => play(vids.map((v) => v.id), true) }, svg(ICON_SHUFFLE), `Shuffle all ${vids.length}`),
+        el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { state.heroId = null; render(); } }, "↻")))));
+
+  const recent = [...vids].sort((a, b) => b.mtime - a.mtime);
+  main.append(row("Recently added", recent, ts));
+
+  const groups = new Map();
+  for (const v of vids) { const k = v.group; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
+  const names = [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+  for (const g of names) main.append(row(g, groups.get(g), ts, () => setQuery(g)));
+
+  const rediscover = [...vids].sort(() => Math.random() - 0.5);
+  main.append(row("Rediscover", rediscover, ts));
+}
+
+function renderResults(ts) {
+  const res = state.videos.filter((v) => matches(v, ts));
+  state.shown = res;
+  $("#count").textContent = String(res.length);
+  if (!res.length) {
+    main.append(el("div", { class: "noresults", text: `Nothing matches “${q.value.trim()}”.` }));
+    return;
+  }
+  main.append(el("div", { class: "grid-head" },
+    el("h2", { text: `${res.length} result${res.length === 1 ? "" : "s"}` }),
+    el("div", { class: "spacer" }),
+    el("button", { class: "btn light", onclick: () => play(res.map((v) => v.id), false) }, svg(ICON_PLAY), "Play all"),
+    el("button", { class: "btn", onclick: () => play(res.map((v) => v.id), true) }, svg(ICON_SHUFFLE), "Shuffle")));
+  const grid = el("div", { class: "grid" }, res.slice(0, state.gridLimit).map((v) => card(v, ts)));
+  main.append(grid);
+  if (res.length > state.gridLimit) {
+    main.append(el("button", { class: "btn more", text: `Show ${Math.min(GRID_PAGE, res.length - state.gridLimit)} more`,
+      onclick: () => { state.gridLimit += GRID_PAGE; render(); } }));
+  }
+  const first = $(".card", grid); if (first) select(first, false);
+}
+
+function renderEmpty() {
+  main.append(el("div", { class: "empty" },
+    el("div", { class: "big-icon" }, svg(ICON_FOLDER)),
+    el("h1", { text: "Add your video folders" }),
+    el("p", { text: "Point Home Studio at one or more folders, like your Home Videos folder. Everything stays on this Mac: nothing is uploaded and nothing leaves 127.0.0.1." }),
+    el("button", { class: "btn primary big", onclick: () => openLibrary() }, "Add a folder…")));
+}
+
+// ---------------------------------------------------------------- actions
+async function play(ids, shuffle = false) {
+  if (!ids.length) return;
+  try {
+    const r = await api("/api/play", { ids, shuffle });
+    toast(ids.length === 1 ? "Playing in mpv" : `${shuffle ? "Shuffling" : "Playing"} ${r.count} in mpv`);
+  } catch (e) { toast(e.message, true); }
+}
+async function revealId(id) { try { await api("/api/reveal", { id }); } catch (e) { toast(e.message, true); } }
+
+function setQuery(s) { q.value = s; onSearch(); q.focus(); window.scrollTo(0, 0); }
+let searchRaf;
+function onSearch() {
+  state.gridLimit = GRID_PAGE;
+  cancelAnimationFrame(searchRaf);
+  searchRaf = requestAnimationFrame(() => {
+    render();
+    const url = new URL(location.href);
+    if (q.value.trim()) url.searchParams.set("q", q.value); else url.searchParams.delete("q");
+    history.replaceState(null, "", url);
+  });
+}
+
+// ---------------------------------------------------------------- selection & keys
+let selected = null;
+function select(c, focus = true, scroll = true) {
+  if (selected) selected.classList.remove("sel");
+  selected = c;
+  if (!c) return;
+  c.classList.add("sel");
+  if (focus) c.focus({ preventScroll: true });
+  if (scroll) c.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+}
+function move(dir) {
+  const cards = [...document.querySelectorAll(".card")];
+  if (!cards.length) return;
+  if (!selected || !document.body.contains(selected)) return select(cards[0]);
+  const a = selected.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const c of cards) {
+    if (c === selected) continue;
+    const b = c.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const dx = bx - ax, dy = by - ay;
+    const ok = { left: dx < -5 && Math.abs(dy) < a.height / 2, right: dx > 5 && Math.abs(dy) < a.height / 2,
+                 up: dy < -10, down: dy > 10 }[dir];
+    if (!ok) continue;
+    const score = dir === "left" || dir === "right" ? Math.abs(dx) : Math.abs(dy) * 4 + Math.abs(dx);
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  if (best) select(best);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
+  const inSearch = document.activeElement === q;
+  const typing = inSearch || (document.activeElement && document.activeElement.tagName === "INPUT");
+  if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); q.select(); return; }
+  if (e.key === "?" && !typing) { e.preventDefault(); $("#keysDlg").showModal(); return; }
+  if (e.key === "Escape") { if (q.value) { setQuery(""); } else { q.blur(); } return; }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (e.shiftKey) return play(state.shown.map((v) => v.id), true);
+    const c = selected && document.body.contains(selected) ? selected : $(".card");
+    if (c) play([c.dataset.id]);
+    return;
+  }
+  const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+  if (arrows[e.key]) {
+    if (inSearch && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return; // let the caret move
+    e.preventDefault(); if (inSearch) q.blur(); move(arrows[e.key]); return;
+  }
+  if (!typing && (e.key === "r" || e.key === "R") && selected && !e.metaKey && !e.ctrlKey) { revealId(selected.dataset.id); return; }
+  // Start typing anywhere to search.
+  if (!typing && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) { q.focus(); }
+});
+q.addEventListener("input", onSearch);
+$("#brand").addEventListener("click", () => { state.heroId = null; setQuery(""); q.blur(); });
+$("#shuffleBtn").addEventListener("click", () => play(state.shown.map((v) => v.id), true));
+$("#keysBtn").addEventListener("click", () => $("#keysDlg").showModal());
+
+// ---------------------------------------------------------------- library dialog
+function renderFolders() {
+  const ul = $("#folderList");
+  ul.replaceChildren();
+  if (!state.folders.length) { ul.append(el("li", { class: "none", text: "No folders yet" })); return; }
+  const counts = new Map();
+  for (const v of state.videos) counts.set(v.root, (counts.get(v.root) || 0) + 1);
+  for (const f of state.folders) {
+    const n = counts.get(f) || 0;
+    ul.append(el("li", {},
+      el("span", { class: "path", title: f, text: "\u200E" + f + "\u200E" }),
+      el("span", { class: "n", text: `${n} video${n === 1 ? "" : "s"}` }),
+      el("button", { class: "btn ghost icon", title: "Remove from library (files are not touched)", text: "✕",
+        onclick: async () => { await api("/api/folders/remove", { path: f }); await load(); renderFolders(); } })));
+  }
+}
+function openLibrary() {
+  renderFolders();
+  $("#reuseToggle").checked = state.reuse;
+  const d = $("#libraryDlg"); if (!d.open) d.showModal();
+  history.replaceState(null, "", location.pathname + location.search + "#library");
+}
+$("#libraryDlg").addEventListener("close", () => history.replaceState(null, "", location.pathname + location.search));
+$("#libraryBtn").addEventListener("click", openLibrary);
+async function addFolder(path) {
+  try {
+    const r = await api("/api/folders/add", path ? { path } : {});
+    if (r.cancelled) return;
+    $("#folderPath").value = "";
+    await load(); renderFolders();
+    toast("Folder added");
+  } catch (e) { toast(e.message, true); }
+}
+$("#pickFolder").addEventListener("click", () => addFolder(""));
+$("#addPath").addEventListener("click", () => { const p = $("#folderPath").value.trim(); if (p) addFolder(p); });
+$("#folderPath").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#addPath").click(); } });
+$("#rescan").addEventListener("click", async () => { const r = await api("/api/rescan", {}); await load(); renderFolders(); toast(`${r.count} videos`); });
+$("#reuseToggle").addEventListener("change", (e) => { state.reuse = e.target.checked; api("/api/settings", { reuse_mpv_window: state.reuse }); });
+$("#quit").addEventListener("click", async () => {
+  await api("/api/quit", {}).catch(() => {});
+  $("#libraryDlg").close();
+  main.replaceChildren(el("div", { class: "empty" }, el("h1", { text: "Home Studio has stopped" }),
+    el("p", { text: "Open the Home Studio app again whenever you want it back." })));
+});
+
+// ---------------------------------------------------------------- load
+async function load() {
+  const d = await api("/api/library");
+  state.folders = d.folders; state.mpv = d.mpv; state.ffmpeg = d.ffmpeg; state.scanning = d.scanning;
+  state.reuse = d.reuse_mpv_window;
+  state.videos = d.videos.map((v) => ({ ...v, _hay: v.rel.toLowerCase() }));
+  state.byId = new Map(state.videos.map((v) => [v.id, v]));
+  render();
+  return d;
+}
+
+(async function init() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("q")) q.value = params.get("q");
+  let d;
+  try { d = await load(); } catch (e) { toast("Can't reach the Home Studio server", true); return; }
+  if (location.hash === "#library") openLibrary();
+  else if (location.hash === "#keys") $("#keysDlg").showModal();
+  // Durations are filled in by the server in the background; patch them in
+  // place so nothing on screen jumps.
+  for (let i = 0; i < 8 && d.videos.some((v) => !v.duration); i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    d = await api("/api/library");
+    for (const nv of d.videos) {
+      const v = state.byId.get(nv.id);
+      if (!v || v.duration || !nv.duration) continue;
+      v.duration = nv.duration;
+      for (const c of document.querySelectorAll(`.card[data-id="${v.id}"] .thumb`)) {
+        if (!c.querySelector(".dur")) c.append(el("span", { class: "dur", text: fmtDur(v.duration) }));
+      }
+    }
+  }
+})();
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#library") openLibrary();
+  else if (location.hash === "#keys" && !$("#keysDlg").open) $("#keysDlg").showModal();
+});
