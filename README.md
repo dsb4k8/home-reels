@@ -1,7 +1,5 @@
 # Home Studio
 
-(This page is for the Mac. For Linux Mint, see `linux/README.md`.)
-
 A private, Netflix-style player for the video folders on your Mac. Browse
 everything as rows of posters, hover to see the real video play, type a few
 letters to find the thing on the tip of your tongue, and press Enter. It plays
@@ -12,6 +10,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 
 - The server listens on **127.0.0.1 only**; nothing on your network can reach it.
 - It makes **no outside requests**: no CDNs, web fonts, analytics or update checks.
+  The one exception is the caption download, and only if you click it (see Captions).
   The page's Content-Security-Policy only allows loading from itself.
 - **Other websites can't use it.** Each launch makes a new secret key that the
   page receives as an HttpOnly, SameSite=Strict cookie, and every request except
@@ -26,7 +25,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 - Your videos are never copied or modified. The only things stored are one small
   poster per title (about 10 to 40 KB), the folder list and your watch history, all in
   `~/Library/Application Support/HomeStudio/`. Hover previews are streamed, not saved.
-- Python standard library only, and no third-party JavaScript. Programs already
+- Python standard library only (captions add their own engine), and no third-party JavaScript. Programs already
   running as you on this Mac can reach 127.0.0.1 like any local app, but they could
   read your files directly anyway.
 - `xattr -dr com.apple.quarantine` (below) only removes macOS's "downloaded from
@@ -45,7 +44,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 2. Unzip, then in Terminal clear macOS's download flag and start it (once):
 
    ```sh
-   cd ~/Downloads/home-studio && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   cd ~/Downloads/home-studio-3.3 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
    ```
 
    After that you can just **double-click `Home Studio.command`** in Finder. A
@@ -82,6 +81,36 @@ To check nothing is left: `lsof -nP -iTCP:8765 -sTCP:LISTEN` prints nothing.
 Don't want the auto-stop? Set `"auto_quit": false` in
 `~/Library/Application Support/HomeStudio/config.json`.
 
+## Captions and translation
+
+Press **CC** in the player (or `v`). Two small buttons appear next to it:
+
+| Button | Key | What it does |
+|---|---|---|
+| **CC** | `v` | Captions on / off |
+| **Aa** | `c` | Style: white on black, black on white, black or white with no background. The button shows the current one. |
+| **EN** | `j` | Text: English, the original language, both, or the video's own subtitles if it has any |
+
+- **One-time setup.** The first time, it offers a 0.9 GB download (about 0.6 GB on
+  disk afterwards): the Whisper speech model from GitHub, and its engine
+  (sherpa-onnx and numpy) from PyPI. Nothing is fetched until you click Download, and
+  each file is checked against a fixed fingerprint. It carries on if it's cut off.
+  Nothing is added to your Mac's own Python; it all stays in Home Studio's data folder.
+- **Offline after that.** Listening and translating happen on this Mac.
+- **Language is detected again for every stretch of speech**, not once per video,
+  so an English "Okay!" before a Spanish video, or a video that keeps switching,
+  comes out right. Speech is translated to English only; that's what the model can do.
+- Captions are made a few minutes ahead while you watch, starting where you are, and
+  kept so a title is instant next time. Delete `captions/titles/` in
+  `~/Library/Application Support/HomeStudio/` to forget them, or the whole
+  `captions/` folder to remove the model too.
+- The speech engine is a separate low-priority process, only running while captions
+  need it. It uses up to 4 cores and about 1.2 GB of memory. If the Mac can't
+  keep up, it switches to a smaller, less accurate model by itself.
+- Works on Apple silicon and Intel, with Python 3.9 to 3.15 (macOS 11 or later).
+- It's machine transcription: expect mistakes, above all with names, very short
+  phrases, singing, and people talking over each other.
+
 ## How playback works
 
 | Your file | What happens | Cost |
@@ -114,6 +143,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `[` `]` · `{` `}` · `Backspace` | Speed ×1.1 · ×2 · reset |
 | `d` | Toggle deinterlace |
 | `m` · `9` `0` | Mute · volume |
+| `v` · `j` · `c` | Captions on / off · English, original or both · style |
 | `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
 | `>` `<` / `Enter` | Next / previous in the list |
 | `l` · `o` | A-B loop · show position |
@@ -139,6 +169,7 @@ resume where you left off. Past about 92% they're marked watched (✓).
 ```
 Home Studio.command  double-click to run (Terminal window = server)
 server.py            local server: scan, posters, direct/remux/transcode streams
+captions.py          captions: one-time setup, language checks, translation
 static/              the site and player (no external assets)
 macos/build-app.sh   optional: builds Home Studio.app
 macos/launcher.sh    what the app runs (opens the .command in Terminal)
@@ -157,7 +188,11 @@ off, shuffle with next/previous, resume, Continue watching, and hover and hero
 previews. No ffmpeg processes are left behind afterwards, and the page made
 zero outside requests.
 
-**Not yet run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
+Captions were tested the same way in Firefox, with a video that switches between
+seven languages. For the Mac engine I checked that every file downloads, matches its
+fingerprint, is signed, and finds all its libraries, but it hasn't run on a Mac.
+
+**This version hasn't been run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
 MSE playback, the native folder picker and the `.command`/app launchers are untested
 there. If anything misbehaves, the badge in the player and
 `HOMESTUDIO_DEBUG=1` will help pin it down.

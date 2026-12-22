@@ -18,6 +18,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -48,11 +49,55 @@ ENGINES = {  # by Python version
     (3, 13): ("6a/ca/f4ddeaa7ac802ff2097fa5535149ece68765334f6dc707d8e6373fe7a36e/" + _W.format(313), 5155286, "95bdde099e4dceb73d8579ee4a3840d0493522434345b80408f12cd1e2137079"),
     (3, 14): ("d1/44/58b27ae47779c51bc4a4b530f8cfa4971dced655ebd5457fb15d9ec00df7/" + _W.format(314), 5160487, "2995513aec4686ff2f47b50550a08455120543bf7093abdf69c0dc2aa13da901"),
 }
+MAC_CORES = {
+    "arm64": ("23/9b/28d6b76762ced68a3f90328b14117edece2e833f276526b4ef24a1d1197e/sherpa_onnx_core-2.0.4-py3-none-macosx_11_0_arm64.whl",
+              10553817, "e5ee190b0ec1ffb00b8bacb1b4b3aed1ad6ae4d4d16b9a4f245244cfe9c18e4a"),
+    "x86_64": ("45/a3/2f56430a1ee89285ff7777d340a1ea243cec3344e72d2c57b8987477fdb2/sherpa_onnx_core-2.0.4-py3-none-macosx_10_15_x86_64.whl",
+               11987278, "aa987e6d3bc75b09608cb15b77d6310f5ca68e20c0ed0fd47cf973b1b3f852ca"),
+}
+MAC_ENGINES = {  # by processor and Python version: (engine, numpy). Homebrew's Python doesn't come with numpy.
+    ("arm64", (3, 9)): (("0b/e0/3d76e7aa9ee0a3d4385c3d6bd4bf04f608bc4ab94151a2ec4319e5686ca2/sherpa_onnx-2.0.4-cp39-cp39-macosx_11_0_arm64.whl", 2845837, "a180d0756a343809ac186a0621c73ede60f0eab8dc33a79032297d5e54c22733"),
+        ("39/bc/fd298f308dcd232b56a4031fd6ddf11c43f9917fbc937e53762f7b5a3bb1/numpy-2.0.2-cp39-cp39-macosx_11_0_arm64.whl", 13711512, "423e89b23490805d2a5a96fe40ec507407b8ee786d66f7328be214f9679df6dd")),
+    ("arm64", (3, 10)): (("08/d9/d7e32618e5951fd16aa4081a798fda74a01caee611117be9c8b75ede6bdf/sherpa_onnx-2.0.4-cp310-cp310-macosx_11_0_arm64.whl", 2845663, "a25956bc6b922a8a1e9d4a4efb257af173eadbc53640a2fdd782df4c826724f0"),
+        ("22/c2/4b9221495b2a132cc9d2eb862e21d42a009f5a60e45fc44b00118c174bff/numpy-2.2.6-cp310-cp310-macosx_11_0_arm64.whl", 14360048, "8e41fd67c52b86603a91c1a505ebaef50b3314de0213461c7a6e99c9a3beff90")),
+    ("arm64", (3, 11)): (("3d/41/9c4ec3996325621cb389978627edd01c82bba6a2b5cf2b9fbc4cfa954878/sherpa_onnx-2.0.4-cp311-cp311-macosx_11_0_arm64.whl", 2848029, "4b6715f0e7ba7af53173d58437d3168ce2d46db15d7b2a06597829f10df1a07b"),
+        ("b3/2b/64e1affc7972decb74c9e29e5649fac940514910960ba25cd9af4488b66c/numpy-2.2.6-cp311-cp311-macosx_11_0_arm64.whl", 14406743, "c820a93b0255bc360f53eca31a0e676fd1101f673dda8da93454a12e23fc5f7a")),
+    ("arm64", (3, 12)): (("8b/15/cc0ea242b00b5f7bb1106e513a561f7ebf4c5c7970b8fe6ff7cd6aa9aa62/sherpa_onnx-2.0.4-cp312-cp312-macosx_11_0_arm64.whl", 2855914, "78749e5e696ab34ba624890faa74c675f5d665aab4c74cc9f0edd0d17d8185f4"),
+        ("66/ee/560deadcdde6c2f90200450d5938f63a34b37e27ebff162810f716f6a230/numpy-2.2.6-cp312-cp312-macosx_11_0_arm64.whl", 14119362, "de749064336d37e340f640b05f24e9e3dd678c57318c7289d222a8a2f543e90c")),
+    ("arm64", (3, 13)): (("37/65/86a158fb7f9b1b5722d9cc74b88b78a48eaa882c2c2ae8071d71120627a0/sherpa_onnx-2.0.4-cp313-cp313-macosx_11_0_arm64.whl", 2856194, "64f2aec8f62cc26ce3c70575325e87fe1ecbfc17d83ba07c3eaa426b7364e812"),
+        ("dc/9e/14520dc3dadf3c803473bd07e9b2bd1b69bc583cb2497b47000fed2fa92f/numpy-2.2.6-cp313-cp313-macosx_11_0_arm64.whl", 14143006, "287cc3162b6f01463ccd86be154f284d0893d2b3ed7292439ea97eafa8170e0b")),
+    ("arm64", (3, 14)): (("b2/6e/d8929d9f07dab8846f7e3a7f16daf2b1a9423256dffd8f538abf2268883c/sherpa_onnx-2.0.4-cp314-cp314-macosx_11_0_arm64.whl", 2858796, "f3dec490de335c4d6003f3d9891339577147338c693d63d2854d4304f0bf9b77"),
+        ("18/46/5d1c70b54257a56b3137d6fcc90c6db306f6177c02951eac7ebb42e7e1c7/numpy-2.5.5-cp314-cp314-macosx_11_0_arm64.whl", 10754769, "7ca51125c76817de53473dae31ddc17213776472761bea9cca68a1a0037a4827")),
+    ("arm64", (3, 15)): (("63/85/29668a3e2174300ca00ef907431f74af4dcddec2d3ba24ae1583246a3780/sherpa_onnx-2.0.4-cp315-cp315-macosx_11_0_arm64.whl", 2858611, "52953a1e25a34b4e3d42f0502c5c001bfc3b135923d2c14d99846dfdea22fef6"),
+        ("a7/ef/d0f38ea7ca697c03af3d687cb70d8ddc8414dcf430f8f7194ab7359d80f6/numpy-2.5.5-cp315-cp315-macosx_11_0_arm64.whl", 10753050, "d7d9be35d50366fe5ac28188364154c9e1e22ad1b977a06c9465c0680c8eeefe")),
+    ("x86_64", (3, 9)): (("14/77/b0a2242f3a1097f3095c3d0dc01b39a28ccc081c85a6c6cc0b8592247dfb/sherpa_onnx-2.0.4-cp39-cp39-macosx_10_15_x86_64.whl", 3117583, "cb2044f27a2128060ab5c0f1d3e35122f1b34ca615b5daf4752356fb4de4c93c"),
+        ("43/c1/41c8f6df3162b0c6ffd4437d729115704bd43363de0090c7f913cfbc2d89/numpy-2.0.2-cp39-cp39-macosx_10_9_x86_64.whl", 21169942, "9059e10581ce4093f735ed23f3b9d283b9d517ff46009ddd485f1747eb22653c")),
+    ("x86_64", (3, 10)): (("98/94/822a6566c33ed245a3e15b63d64656cdb0844cb92c990c5fb3031d26c952/sherpa_onnx-2.0.4-cp310-cp310-macosx_10_15_x86_64.whl", 3117465, "705712ee231f4c6493b628f8f07fe4df1875656869ff208f19101ee84a7c4faf"),
+        ("9a/3e/ed6db5be21ce87955c0cbd3009f2803f59fa08df21b5df06862e2d8e2bdd/numpy-2.2.6-cp310-cp310-macosx_10_9_x86_64.whl", 21165245, "b412caa66f72040e6d268491a59f2c43bf03eb6c96dd8f0307829feb7fa2b6fb")),
+    ("x86_64", (3, 11)): (("c2/f3/5438113eba3cf41391aa7a036251c540777f0583948caa22034188e96c20/sherpa_onnx-2.0.4-cp311-cp311-macosx_10_15_x86_64.whl", 3118658, "0675d89dd054fedfb25a6a2a6e96c937f240351b5e5a084d65f82c76e8d38bc3"),
+        ("da/a8/4f83e2aa666a9fbf56d6118faaaf5f1974d456b1823fda0a176eff722839/numpy-2.2.6-cp311-cp311-macosx_10_9_x86_64.whl", 21176963, "f9f1adb22318e121c5c69a09142811a201ef17ab257a1e66ca3025065b7f53ae")),
+    ("x86_64", (3, 12)): (("ea/bc/db78d24df15d6115af2411db17e2d01bd6fb792203c23388c723e91c7887/sherpa_onnx-2.0.4-cp312-cp312-macosx_10_15_x86_64.whl", 3137787, "dbb49c69ee015104d1369d0a420e0b67d3b62b8ce450ac796f48af7f3662216f"),
+        ("82/5d/c00588b6cf18e1da539b45d3598d3557084990dcc4331960c15ee776ee41/numpy-2.2.6-cp312-cp312-macosx_10_13_x86_64.whl", 20875348, "41c5a21f4a04fa86436124d388f6ed60a9343a6f767fced1a8a71c3fbca038ff")),
+    ("x86_64", (3, 13)): (("bf/a3/14e160ce7be68f55d1c308393dea04832ebf97e506686e96be4351010537/sherpa_onnx-2.0.4-cp313-cp313-macosx_10_15_x86_64.whl", 3137956, "641a86769ebc0dfd21618952ed4e4d1688f37ea4aa786f8195cab17759d37d9c"),
+        ("f9/5c/6657823f4f594f72b5471f1db1ab12e26e890bb2e41897522d134d2a3e81/numpy-2.2.6-cp313-cp313-macosx_10_13_x86_64.whl", 20867828, "0811bb762109d9708cca4d0b13c4f67146e3c3b7cf8d34018c722adb2d957c84")),
+    ("x86_64", (3, 14)): (("da/d2/f572ad7dd00079c568e955332448093c2ccd37976151b288859435dddfb1/sherpa_onnx-2.0.4-cp314-cp314-macosx_10_15_x86_64.whl", 3139235, "97363e111997c84ee9f36617040794d4833fc3b46956f84787b0549deeb5c768"),
+        ("6a/9a/f1493d897f51947644c45516ba63a67e66a7b06692f930fe37c58346cfbd/numpy-2.5.5-cp314-cp314-macosx_10_15_x86_64.whl", 14754557, "ab3ff087826c49d07953d0219eb00663ce5b1a0ef0a6b757e1ac041b09387428")),
+    ("x86_64", (3, 15)): (("fb/cc/553b844c914dd9b087fa7adaa7517428a26360febab07ced67cde42fde8a/sherpa_onnx-2.0.4-cp315-cp315-macosx_10_15_x86_64.whl", 3139173, "6703946f9ef9bd3307e342f2931a6a4be146f668b7a9278df35ca4bc4e27e056"),
+        ("9c/61/8578c9fdbfb59ba2c4ee633102666937ce4e66f8c3de8bc700573c856af5/numpy-2.5.5-cp315-cp315-macosx_10_15_x86_64.whl", 14752489, "ad0c8b963f9281f2eb118e283eb61964c716c8e344ed8e8c309b49c586d41ed1")),
+}
 MODEL_FILES = ["silero_vad.onnx"] + [f"{m}-{part}" for m in ("base", "small")
                                      for part in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt")]
 AHEAD = 240         # seconds of captions to keep ready ahead of the playhead
 IDLE_STOP = 20      # stop the worker this long after there was last something to do
 TEXT_SUBS = {"subrip", "ass", "ssa", "webvtt", "mov_text", "text"}
+
+
+def certificates():
+    """Python from python.org has no certificate list until its installer script is run; use macOS's."""
+    ctx = ssl.create_default_context()
+    if sys.platform == "darwin" and os.path.exists("/etc/ssl/cert.pem"):
+        ctx.load_verify_locations("/etc/ssl/cert.pem")
+    return ctx
 
 
 # ------------------------------------------------------------------ intervals
@@ -97,10 +142,15 @@ class Captions:
     # ---- one-time setup ------------------------------------------------
     @staticmethod
     def downloads():
-        wheel = ENGINES.get(sys.version_info[:2])
-        if not (sys.platform.startswith("linux") and platform.machine() == "x86_64" and wheel):
-            return None
-        return [ENGINE_CORE, (PY + wheel[0], wheel[1], wheel[2])] + MODELS
+        """The engine files for this computer, then the models; None if there's no engine for it."""
+        arch, version = platform.machine(), sys.version_info[:2]
+        if sys.platform == "darwin" and (arch, version) in MAC_ENGINES:
+            wheels = [MAC_CORES[arch], *MAC_ENGINES[arch, version]]
+            return [(PY + path, size, sha) for path, size, sha in wheels] + MODELS
+        if sys.platform.startswith("linux") and arch == "x86_64" and version in ENGINES:
+            path, size, sha = ENGINES[version]
+            return [ENGINE_CORE, (PY + path, size, sha)] + MODELS
+        return None
 
     @property
     def stamp(self):
@@ -120,7 +170,7 @@ class Captions:
             todo = self.downloads()
             # A Python upgrade only needs a new engine, not the models again.
             if all((self.home / f).exists() for f in MODEL_FILES):
-                todo = todo[:2]
+                todo = todo[:-len(MODELS)]
             self.setup = {"state": "downloading", "done": 0, "total": sum(d[1] for d in todo), "error": ""}
         threading.Thread(target=self._setup, args=(todo,), daemon=True).start()
 
@@ -166,7 +216,7 @@ class Captions:
             have = 0
         if have < size:
             req = urllib.request.Request(url, headers={"User-Agent": "curl/8", "Range": f"bytes={have}-"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=30, context=certificates()) as r:
                 if r.status != 206:
                     have = 0
                 with open(path, "ab" if have else "wb") as f:
@@ -666,16 +716,23 @@ class Worker:
         # so nobody is cut off mid-sentence.
         if utts and end < limit - 0.1 and utts[-1][1] > len(x) - 0.25 * RATE and utts[-1][0] > 0.2 * len(x):
             end = start + utts.pop()[0] / RATE - 0.1
+        missed = start
         for a, b, lang, checks in utts:
             if self.stale(job, start, end):
                 return None
+            if start + b / RATE < self.job["t"] - 0.5 and start + a / RATE > job["t"] - 1:
+                # Playback got past this one while others were being worked out:
+                # what comes next matters more. It's picked up if you go back.
+                missed = start + b / RATE
+                continue
             pad = int(0.15 * RATE)
             c = self.caption(x[max(0, a - pad):b + pad], lang, checks, tasks)
             s, e = start + a / RATE, start + b / RATE
             self.emit(job, s, e, c)
             if self.job["t"] < e + 60:
-                self.keep_up(job, e)
-        self.finish(job, start, end, tasks)
+                self.keep_up(tasks)
+        if missed < end:
+            self.finish(job, missed, end, tasks)
 
     def emit(self, job, s, e, c):
         e = max(e, s + 0.9)
@@ -686,10 +743,10 @@ class Worker:
         if cues:
             self.send(id=job["id"], cues=cues)
 
-    def keep_up(self, job, at):
+    def keep_up(self, tasks):
         """On a slow computer, drop to the smaller model before captions fall behind."""
         spent, heard = map(sum, zip(*self.cost)) if self.cost else (0, 1)
-        if self.size == "small" and len(self.cost) >= 6 and heard > 10 and spent / heard > 0.8:
+        if self.size == "small" and len(self.cost) >= 4 and heard > 8 and spent * len(tasks) / heard > 0.8:
             self.size, self.recs, self.cost = "base", {}, []
 
 
