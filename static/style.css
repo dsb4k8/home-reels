@@ -229,3 +229,34 @@ body.playing { overflow: hidden; }
   border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin .8s linear infinite; opacity: 0; transition: opacity .2s; }
 .player.loading .p-spinner { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- captions ---- */
+.p-cap { position: absolute; left: 6%; right: 6%; bottom: 5.5%; text-align: center; pointer-events: none; transition: bottom .2s;
+  font-size: clamp(17px, 3.6vh, 44px); line-height: 1.42; font-weight: 600; white-space: pre-line; }
+.player:not(.idle) .p-cap { bottom: 128px; }
+.p-cap span { padding: .1em .42em; border-radius: .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.p-cap .o { font-size: .78em; margin-bottom: .15em; opacity: .92; }
+.p-cap .wait { opacity: .6; }
+.p-cap.cc-wb span { background: rgba(0,0,0,.86); color: #fff; }
+.p-cap.cc-bw span { background: rgba(255,255,255,.93); color: #000; }
+/* No background: a hairline of the opposite shade keeps it readable on any picture. */
+.p-cap.cc-b span { color: #000; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 5px rgba(255,255,255,.8); }
+.p-cap.cc-w span { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000, 0 0 5px rgba(0,0,0,.8); }
+.p-cc { font-size: 13px; letter-spacing: .02em; }
+.p-cc.on { color: var(--accent-2) !important; }
+.p-ccopts { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; }
+.p-ccopts[hidden], .p-ccbox[hidden] { display: none; }
+.p-ccopts button { height: 20px; padding: 0 5px; border: 1px solid rgba(255,255,255,.45); border-radius: 5px; background: none; color: #fff;
+  font: 700 11px/1 inherit; font-family: inherit; cursor: pointer; }
+.p-ccopts button:hover { border-color: #fff; }
+.p-ccopts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.p-ccopts .cc-wb { background: #000; }
+.p-ccopts .cc-bw { background: #fff; color: #000; }
+.p-ccopts .cc-b { border-style: dashed; color: #000; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.p-ccopts .cc-w { border-style: dashed; }
+.p-ccbox { position: absolute; right: 28px; bottom: 84px; width: 330px; padding: 12px 14px; border-radius: 12px; background: rgba(24,24,30,.97);
+  border: 1px solid var(--line); font-size: 13px; line-height: 1.45; z-index: 2; }
+.p-ccbox p { margin: 0 0 10px; }
+.p-ccbox div { display: flex; gap: 8px; }
+.p-ccbox .btn { height: 30px; font-size: 13px; }
+@media (max-width: 760px) { .p-vol, .p-mpv { display: none; } }

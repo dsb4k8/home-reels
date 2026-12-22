@@ -41,6 +41,7 @@
 <section id="player" class="player" hidden>
   <video playsinline preload="auto"></video>
   <div class="p-spinner"></div>
+  <div class="p-cap" aria-live="off"></div>
   <div class="p-osd"></div>
   <div class="p-top">
     <button class="p-close btn ghost icon" title="Close (q)">✕</button>
@@ -48,6 +49,7 @@
     <div class="p-badges"></div>
   </div>
   <div class="p-bottom">
+    <div class="p-ccbox" role="status" hidden></div>
     <div class="p-bar"><div class="p-buf"></div><div class="p-fill"></div><div class="p-tip"></div></div>
     <div class="p-row">
       <button class="p-prev btn ghost icon" title="Previous (&lt;)"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
@@ -57,6 +59,8 @@
       <span class="spacer"></span>
       <button class="p-mute btn ghost icon" title="Mute (m)"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <input class="p-vol" type="range" min="0" max="1" step="0.01" title="Volume (9 / 0)">
+      <button class="p-cc btn ghost icon" title="Captions (v)" aria-pressed="false">CC</button>
+      <span class="p-ccopts" hidden><button class="p-ccstyle">Aa</button><button class="p-ccmode">EN</button></span>
       <button class="p-mpv btn ghost" title="Open this title in mpv at the same spot">Open in mpv</button>
       <button class="p-full btn ghost icon" title="Fullscreen (f)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </div>
@@ -105,6 +109,7 @@
     <dt><kbd>.</kbd> <kbd>,</kbd></dt><dd>Frame forward / back</dd>
     <dt><kbd>[</kbd> <kbd>]</kbd> · <kbd>{</kbd> <kbd>}</kbd></dt><dd>Slower / faster · halve / double (<kbd>Backspace</kbd> resets)</dd>
     <dt><kbd>d</kbd></dt><dd>Toggle deinterlace</dd>
+    <dt><kbd>v</kbd> · <kbd>j</kbd> · <kbd>c</kbd></dt><dd>Captions on / off · English, original or both · style</dd>
     <dt><kbd>m</kbd> · <kbd>9</kbd> <kbd>0</kbd></dt><dd>Mute · volume down / up</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd> · <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Seek 5 s · 1 min (hold <kbd>Shift</kbd> for 1 s / 5 s)</dd>
     <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous in the list</dd>
@@ -114,6 +119,7 @@
   <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
 </dialog>
 
+<script src="/static/captions.js"></script>
 <script src="/static/player.js"></script>
 <script src="/static/app.js"></script>
 </body>

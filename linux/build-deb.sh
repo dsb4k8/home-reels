@@ -1,17 +1,18 @@
 #!/bin/bash
-# Builds home-studio.deb for Linux Mint / Ubuntu / Debian from this folder.
+# Builds home-studio-<version>.deb for Linux Mint / Ubuntu / Debian from this folder.
 # Usage: ./linux/build-deb.sh [output-folder]     (needs only dpkg-deb)
 # The package just copies files: it has no install scripts, adds no service and
 # starts nothing at login.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$SRC/linux}"
-VERSION="3.1"
+VERSION="3.2"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 chmod 755 "$ROOT"
 
 install -Dm644 "$SRC/server.py" "$ROOT/usr/share/home-studio/server.py"
+install -Dm644 "$SRC/captions.py" "$ROOT/usr/share/home-studio/captions.py"
 for f in "$SRC"/static/*; do
   install -Dm644 "$f" "$ROOT/usr/share/home-studio/static/$(basename "$f")"
 done
@@ -29,11 +30,11 @@ Maintainer: Home Studio <home-studio@localhost>
 Section: video
 Priority: optional
 Installed-Size: $(du -sk "$ROOT/usr" | cut -f1)
-Depends: python3 (>= 3.8), ffmpeg, zenity, xdg-utils, libglib2.0-bin
+Depends: python3 (>= 3.8), python3-numpy, ffmpeg, zenity, xdg-utils, libglib2.0-bin
 Suggests: mpv
 Description: Private, local player for your own video folders
  Browse your video folders as rows of posters and play them in the browser
- with mpv's keys. Listens on 127.0.0.1 only, makes no outside requests and
- runs only while its terminal window is open.
+ with mpv's keys, with offline captions and translation to English. Listens on
+ 127.0.0.1 only and runs only while its terminal window is open.
 CONTROL
-dpkg-deb --root-owner-group -Zxz --build "$ROOT" "$OUT/home-studio.deb"
+dpkg-deb --root-owner-group -Zxz --build "$ROOT" "$OUT/home-studio-$VERSION.deb"

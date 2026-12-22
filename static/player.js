@@ -185,6 +185,7 @@ class PlayerUI {
     this.lastSave = 0;
     this.hideTimer = null;
     this.$ = (s) => this.root.querySelector(s);
+    this.cc = new Captions(this);
     this.bind();
   }
 
@@ -214,6 +215,7 @@ class PlayerUI {
     this.$(".p-sub").textContent = this.queue.length > 1 ? `${this.index + 1} of ${this.queue.length}` : (v.group || "");
     this.$(".p-mpv").hidden = !this.api.hasMpv();
     this.loopA = this.loopB = null;
+    this.cc.load(null);
     let t = start ?? 0;
     if (start == null && resume && info.pos > 15 && info.pos < info.duration * 0.95) t = info.pos;
     await this.engine.load(info, { start: t, deint: this.deint });
@@ -222,6 +224,7 @@ class PlayerUI {
     if (t > 0 && start == null) this.osd(`Resuming at ${fmtTime(t)}`);
     else if (info.interlaced && !this.deint) this.osd("Interlaced: press d to deinterlace");
     fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, start: true }) });
+    this.cc.load(id);
     this.updateBadges();
     this.poke();
   }
@@ -229,6 +232,7 @@ class PlayerUI {
   close() {
     if (!this.open) return;
     this.saveProgress(true);
+    this.cc.load(null);
     this.engine.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.root.hidden = true;
@@ -330,7 +334,7 @@ class PlayerUI {
   poke() {
     this.root.classList.remove("idle");
     clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging) this.root.classList.add("idle"); }, 2200);
+    this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging && !this.cc.asking) this.root.classList.add("idle"); }, 2200);
   }
 
   drawBar() {
@@ -412,6 +416,7 @@ class PlayerUI {
       m: () => this.toggleMute(), M: () => this.toggleMute(),
       9: () => this.volume(-0.02), 0: () => this.volume(0.02), "/": () => this.volume(-0.02), "*": () => this.volume(0.02),
       d: () => this.toggleDeint(), D: () => this.toggleDeint(),
+      v: () => this.cc.toggle(), j: () => this.cc.nextMode(), c: () => this.cc.nextStyle(),
       f: () => this.fullscreen(), F: () => this.fullscreen(),
       ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
       l: () => this.abLoop(),

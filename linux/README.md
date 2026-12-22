@@ -4,12 +4,12 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio.deb** to the Mint machine and double-click it.
+1. Copy **home-studio-3.2.deb** to the Mint machine and double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt install ~/Downloads/home-studio.deb`
+Or in a terminal: `sudo apt install ~/Downloads/home-studio-3.2.deb`
 
 ## Start it
 
@@ -22,6 +22,33 @@ For a double-click icon, right-click Home Studio in the menu and choose
 The first time, click **Add a folder…** and choose your video folder. Add as many
 as you like; they're remembered.
 
+## Captions and translation
+
+Press **CC** in the player (or `v`). Two small buttons appear next to it:
+
+| Button | Key | What it does |
+|---|---|---|
+| **CC** | `v` | Captions on / off |
+| **Aa** | `c` | Style: white on black, black on white, black or white with no background. The button shows the current one. |
+| **EN** | `j` | Text: English, the original language, both, or the video's own subtitles if it has any |
+
+- **One-time setup.** The first time, it offers a 0.9 GB download (about 0.6 GB
+  on disk afterwards): the Whisper speech model from GitHub and its engine,
+  sherpa-onnx, from PyPI. Nothing is fetched until you click Download, and each
+  file is checked against a fixed fingerprint. It carries on if it's cut off.
+- **Offline after that.** Listening and translating happen on this computer.
+- **Language is detected again for every stretch of speech**, not once per video,
+  so an English "Okay!" before a Spanish video, or a video that keeps switching,
+  comes out right. Speech is translated to English only; that's what the model can do.
+- Captions are made a few minutes ahead while you watch, starting where you are, and
+  kept so a title is instant next time. Delete `~/.local/share/homestudio/captions/titles/`
+  to forget them, or the whole `captions/` folder to remove the model too.
+- The speech engine is a separate low-priority process, only running while captions
+  need it. It uses up to 4 cores and about 1 GB of memory. If your computer
+  can't keep up, it switches to a smaller, less accurate model by itself.
+- It's machine transcription: expect mistakes, above all with names, very short
+  phrases, singing, and people talking over each other.
+
 ## Turn it off
 
 Any of these stops everything: the power button on the site, closing the
@@ -32,8 +59,8 @@ To check: `ss -ltn | grep 8765` prints nothing.
 
 ## Privacy
 
-Same as the Mac version: it listens on 127.0.0.1 only, makes no outside requests,
-other websites can't use it, and your videos are never changed. The package only
+Same as the Mac version: it listens on 127.0.0.1 only, makes no outside requests
+(except the caption download, if you click it), other websites can't use it, and your videos are never changed. The package only
 copies files. It has no install scripts and adds no service. Everything it runs is
 readable in `/usr/share/home-studio/`.
 
@@ -53,6 +80,10 @@ want the history and posters gone too.
 - Rebuild the package from source with `bash linux/build-deb.sh`.
 
 ## How it was tested
+
+Captions: in Firefox, with a 53-second video that starts with one English word and
+then moves through Spanish, French, English, German, Japanese, Russian, Chinese and
+back. Most of that speech was computer-generated and clearer than real recordings.
 
 On Ubuntu 24.04, which Mint 22 is built on, in a sandbox: installed from the
 .deb, started from its menu entry and by opening the icon in Nemo (Mint's file

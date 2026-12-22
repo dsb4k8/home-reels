@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Home Studio: a private, local, Netflix-style player for your video folders.
 
-Standard library only. Listens on 127.0.0.1 and makes no outside requests.
+Standard library only. Listens on 127.0.0.1 and makes no outside requests, except
+the one-time caption download in captions.py when you click it.
 Videos play in the browser: files the browser understands are served as they
 are, everything else is repackaged or transcoded live by ffmpeg, so nothing
 extra is stored except one small poster image per title.
@@ -27,12 +28,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from captions import TEXT_SUBS, Captions
+
 APP_NAME = "Home Studio"
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg", ".ts",
               ".m2ts", ".mts", ".3gp", ".ogv", ".vob", ".dv"}
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_PORT = 8765
-PROBE_VERSION = 2
+PROBE_VERSION = 3
 INSTALL_CMD = "brew install" if sys.platform == "darwin" else "sudo apt install"
 
 # What a browser can play straight from disk (checked again in the page).
@@ -348,7 +351,7 @@ class Media:
         if rec.get("probe"):
             return rec["probe"]
         info = {"duration": 0.0, "start": 0.0, "fps": 30.0, "width": 0, "height": 0, "interlaced": False,
-                "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": ""}
+                "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": "", "subs": []}
         if self.ffprobe:
             try:
                 out = self.run(
@@ -377,6 +380,8 @@ class Media:
                 info["video"] = video_codec_string(v)
             if a:
                 info["acodec"] = a.get("codec_name", "")
+            info["subs"] = [s["index"] for s in streams if s.get("codec_type") == "subtitle"
+                            and s.get("codec_name") in TEXT_SUBS]
             ext, vstr, ac = rec["ext"], info["video"], info["acodec"]
             # Direct: the file as it is, no work at all.
             mime = DIRECT_CONTAINERS.get(ext)
@@ -616,6 +621,7 @@ class Handler(BaseHTTPRequestHandler):
     store: Store = None
     media: Media = None
     player: Player = None
+    captions: Captions = None
     port: int = DEFAULT_PORT
     # A fresh secret each launch. The page gets it as a SameSite=Strict, HttpOnly
     # cookie, and every request except the front page must carry it, so other
@@ -838,8 +844,8 @@ class Handler(BaseHTTPRequestHandler):
                     "encoder": self.media.encoder() if self.media.ffmpeg else "",
                 })
         parts = p.strip("/").split("/")
-        kind = "probe" if p.startswith("/api/probe/") else parts[0]
-        if kind in ("probe", "media", "stream", "thumb") and len(parts) in (2, 3):
+        kind = parts[1] if p.startswith(("/api/probe/", "/api/captions/")) else parts[0]
+        if kind in ("probe", "captions", "media", "stream", "thumb") and len(parts) in (2, 3):
             rec = self.store.videos.get(parts[-1].split(".")[0])
             if not rec:
                 return self._send(404, b"not found", "text/plain")
@@ -848,6 +854,12 @@ class Handler(BaseHTTPRequestHandler):
                 info["id"] = rec["id"]
                 info["pos"] = self.store.watch.get(rec["id"], {}).get("pos", 0)
                 return self._json(info)
+            if kind == "captions":
+                q = {k: v[0] for k, v in parse_qs(url.query).items()}
+                mode = q.get("mode") if q.get("mode") in ("en", "orig", "both", "file") else "en"
+                if not self.media.ffmpeg:
+                    return self._json({"state": "unsupported"})
+                return self._json(self.captions.ask(rec, max(0.0, _num(q.get("t"))), mode, int(_num(q.get("rev")))))
             if kind == "media":
                 return self._serve_original(rec)
             if not self.media.ffmpeg:
@@ -878,7 +890,8 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             self.close_connection = True
             return self._json({"error": "bad request"}, 400)
-        Handler.last_seen, Handler.bye_at = time.time(), 0.0
+        # Not bye_at: a closing tab saves its position too, maybe after its goodbye.
+        Handler.last_seen = time.time()
         p = urlparse(self.path).path
         s = self.store
         try:
@@ -919,6 +932,9 @@ class Handler(BaseHTTPRequestHandler):
                 if rec:
                     reveal(rec["path"])
                 return self._json({"ok": bool(rec)})
+            if p == "/api/captions/setup":
+                self.captions.start_setup()
+                return self._json({"ok": True})
             if p == "/api/bye":
                 Handler.bye_at = time.time()
                 return self._json({"ok": True})
@@ -963,6 +979,7 @@ def main():
 
     url = f"http://127.0.0.1:{args.port}/"
     media = Media(store)
+    Handler.captions = Captions(store, media)
     Handler.store, Handler.media, Handler.player, Handler.port = store, media, Player(store), args.port
     try:
         httpd = Server(("127.0.0.1", args.port), Handler)
