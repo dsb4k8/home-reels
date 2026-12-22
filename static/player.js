@@ -186,6 +186,7 @@ class PlayerUI {
     this.hideTimer = null;
     this.$ = (s) => this.root.querySelector(s);
     this.cc = new Captions(this);
+    this.similar = new SimilarBar(this);
     this.bind();
   }
 
@@ -203,16 +204,27 @@ class PlayerUI {
     await this.loadCurrent(resume);
   }
 
+  // A pick from the sidebar slots in right after this one, so "previous" comes
+  // back here and "next" carries on through the list.
+  playNow(id) {
+    this.queue = [...this.queue];
+    this.queue.splice(this.index + 1, 0, id);
+    this.next(1);
+  }
+
   async loadCurrent(resume = true, start = null) {
     const id = this.id;
     this.saveProgress(true);
     let info;
-    try { info = await probe(id); } catch (_) { this.osd("Couldn't read this file"); return; }
-    if (id !== this.id) return;
-    this.info = info;
     const v = this.api.videoById(id) || {};
     this.$(".p-title").textContent = v.name || "";
     this.$(".p-sub").textContent = this.queue.length > 1 ? `${this.index + 1} of ${this.queue.length}` : (v.group || "");
+    this.$(".p-prev").disabled = this.index === 0;
+    this.$(".p-next").disabled = this.index === this.queue.length - 1;
+    this.similar.load(id);
+    try { info = await probe(id); } catch (_) { this.osd("Couldn't read this file"); return; }
+    if (id !== this.id || !this.open) return;
+    this.info = info;
     this.$(".p-mpv").hidden = !this.api.hasMpv();
     this.loopA = this.loopB = null;
     this.cc.load(null);
@@ -233,6 +245,7 @@ class PlayerUI {
     if (!this.open) return;
     this.saveProgress(true);
     this.cc.load(null);
+    this.similar.load(null);
     this.engine.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.root.hidden = true;
@@ -405,6 +418,8 @@ class PlayerUI {
   key(e) {
     if (!this.open) return false;
     const k = e.key, shift = e.shiftKey;
+    // A sidebar title reached with Tab: Enter and space press it.
+    if ((k === "Enter" || k === " ") && document.activeElement && document.activeElement.closest(".p-side")) return false;
     const map = {
       " ": () => this.togglePause(), p: () => this.togglePause(),
       ArrowRight: () => this.seekBy(shift ? 1 : 5), ArrowLeft: () => this.seekBy(shift ? -1 : -5),
@@ -417,6 +432,7 @@ class PlayerUI {
       9: () => this.volume(-0.02), 0: () => this.volume(0.02), "/": () => this.volume(-0.02), "*": () => this.volume(0.02),
       d: () => this.toggleDeint(), D: () => this.toggleDeint(),
       v: () => this.cc.toggle(), j: () => this.cc.nextMode(), c: () => this.cc.nextStyle(),
+      s: () => this.similar.toggle(), S: () => this.similar.toggle(),
       f: () => this.fullscreen(), F: () => this.fullscreen(),
       ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
       l: () => this.abLoop(),

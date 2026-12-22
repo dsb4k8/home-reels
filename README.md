@@ -44,7 +44,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 2. Unzip, then in Terminal clear macOS's download flag and start it (once):
 
    ```sh
-   cd ~/Downloads/home-studio-3.3 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   cd ~/Downloads/home-studio-3.4 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
    ```
 
    After that you can just **double-click `Home Studio.command`** in Finder. A
@@ -111,6 +111,32 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
 
+## Similar videos
+
+The sidebar next to the video lists what looks most like it. `s`, the button in
+the player, or the arrow at its top hides it and gives the video the whole width;
+it stays that way until you bring it back.
+
+- **It compares the pictures, not the names.** Twelve frames spread over each video
+  are described by an image model (CLIP) and compared scene by scene, so what's in
+  them counts: the place, the activity, the kind of shot. Titles, folders and sound
+  aren't used.
+- **Nothing is downloaded.** The model comes with Home Studio, in `engine/`.
+- **Each video is looked at once**, about a second or two each, at low priority while
+  Home Studio is open. The one you're watching goes first. It stops when it's done
+  or when you turn Home Studio off, and carries on from there next time.
+- It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
+  `~/Library/Application Support/HomeStudio/`. Delete it to start over, or set `"similar": false` in
+  `config.json` there to turn it off.
+- Needs macOS 13.4 or later. On an older one everything else still works.
+
+## Next and previous
+
+`>` and `<` (or the buttons) step through the list you started from, in the order
+shown: all the search results, or the row you clicked in. The next one also starts
+by itself when a video ends. A pick from the sidebar is slotted in after the
+current video, so `<` brings you back.
+
 ## How playback works
 
 | Your file | What happens | Cost |
@@ -145,7 +171,8 @@ new spot in well under a second. If a file won't play in the browser,
 | `m` · `9` `0` | Mute · volume |
 | `v` · `j` · `c` | Captions on / off · English, original or both · style |
 | `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
-| `>` `<` / `Enter` | Next / previous in the list |
+| `>` `<` / `Enter` | Next / previous in the list you started from |
+| `s` | Show / hide similar videos |
 | `l` · `o` | A-B loop · show position |
 | `f` · `q` / `Esc` | Fullscreen · close |
 | Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
@@ -170,6 +197,8 @@ resume where you left off. Past about 92% they're marked watched (✓).
 Home Studio.command  double-click to run (Terminal window = server)
 server.py            local server: scan, posters, direct/remux/transcode streams
 captions.py          captions: one-time setup, language checks, translation
+similar.py           similar videos: looks at frames, compares them
+engine/              the image model and what runs it, with their licences
 static/              the site and player (no external assets)
 macos/build-app.sh   optional: builds Home Studio.app
 macos/launcher.sh    what the app runs (opens the .command in Terminal)
@@ -191,6 +220,11 @@ zero outside requests.
 Captions were tested the same way in Firefox, with a video that switches between
 seven languages. For the Mac engine I checked that every file downloads, matches its
 fingerprint, is signed, and finds all its libraries, but it hasn't run on a Mac.
+
+Similar videos and next / previous were tested in Chrome with 107 short real-world clips
+in 28 kinds of activity, under meaningless names. The top suggestion showed the
+same activity 63% of the time (picking at random: 3%). A mirrored, shrunken
+and converted copy was matched to its original.
 
 **This version hasn't been run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
 MSE playback, the native folder picker and the `.command`/app launchers are untested

@@ -29,6 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from captions import TEXT_SUBS, Captions
+from similar import Similar
 
 APP_NAME = "Home Studio"
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg", ".ts",
@@ -88,6 +89,7 @@ class Store:
             "reuse_mpv_window": True,
             "mpv_extra_args": [],
             "video_encoder": "",  # blank = best available (VideoToolbox on a Mac)
+            "similar": True,      # look through the videos for the "similar videos" list
             "auto_quit": True,    # stop the server about a minute after the last tab closes
         }
         self.config.update(self._load(self.config_path, {}))
@@ -280,12 +282,12 @@ class Media:
         self.closing = False
         self._encoder = None
 
-    def run(self, cmd, timeout):
+    def run(self, cmd, timeout, text=True):
         """subprocess.run, but tracked so a quit never leaves anything behind."""
         if self.closing:
-            return subprocess.CompletedProcess(cmd, 1, "", "")
+            return subprocess.CompletedProcess(cmd, 1, "" if text else b"", "")
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True)
+                                stderr=subprocess.DEVNULL, text=text)
         with self.children_lock:
             self.children.add(proc)
         try:
@@ -622,6 +624,7 @@ class Handler(BaseHTTPRequestHandler):
     media: Media = None
     player: Player = None
     captions: Captions = None
+    similar: Similar = None
     port: int = DEFAULT_PORT
     # A fresh secret each launch. The page gets it as a SameSite=Strict, HttpOnly
     # cookie, and every request except the front page must carry it, so other
@@ -844,8 +847,8 @@ class Handler(BaseHTTPRequestHandler):
                     "encoder": self.media.encoder() if self.media.ffmpeg else "",
                 })
         parts = p.strip("/").split("/")
-        kind = parts[1] if p.startswith(("/api/probe/", "/api/captions/")) else parts[0]
-        if kind in ("probe", "captions", "media", "stream", "thumb") and len(parts) in (2, 3):
+        kind = parts[1] if p.startswith(("/api/probe/", "/api/captions/", "/api/similar/")) else parts[0]
+        if kind in ("probe", "captions", "similar", "media", "stream", "thumb") and len(parts) in (2, 3):
             rec = self.store.videos.get(parts[-1].split(".")[0])
             if not rec:
                 return self._send(404, b"not found", "text/plain")
@@ -854,6 +857,8 @@ class Handler(BaseHTTPRequestHandler):
                 info["id"] = rec["id"]
                 info["pos"] = self.store.watch.get(rec["id"], {}).get("pos", 0)
                 return self._json(info)
+            if kind == "similar":
+                return self._json(self.similar.ask(rec))
             if kind == "captions":
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 mode = q.get("mode") if q.get("mode") in ("en", "orig", "both", "file") else "en"
@@ -980,6 +985,7 @@ def main():
     url = f"http://127.0.0.1:{args.port}/"
     media = Media(store)
     Handler.captions = Captions(store, media)
+    Handler.similar = Similar(store, media)
     Handler.store, Handler.media, Handler.player, Handler.port = store, media, Player(store), args.port
     try:
         httpd = Server(("127.0.0.1", args.port), Handler)
@@ -1050,6 +1056,7 @@ def main():
             time.sleep(5)
             store.flush_watch()
     threading.Thread(target=background, daemon=True).start()
+    Handler.similar.start()
 
     Handler.last_seen = time.time()
     try:

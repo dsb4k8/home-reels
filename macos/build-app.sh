@@ -10,9 +10,9 @@ mkdir -p "$DEST"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/app"
 
-cp "$SRC/server.py" "$SRC/captions.py" "$SRC/Home Studio.command" "$APP/Contents/Resources/app/"
+cp "$SRC/server.py" "$SRC/captions.py" "$SRC/similar.py" "$SRC/Home Studio.command" "$APP/Contents/Resources/app/"
 chmod +x "$APP/Contents/Resources/app/Home Studio.command"
-cp -R "$SRC/static" "$APP/Contents/Resources/app/"
+cp -R "$SRC/static" "$SRC/engine" "$APP/Contents/Resources/app/"
 cp "$SRC/macos/launcher.sh" "$APP/Contents/MacOS/HomeStudio"
 chmod +x "$APP/Contents/MacOS/HomeStudio"
 

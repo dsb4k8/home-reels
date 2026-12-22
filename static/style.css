@@ -184,11 +184,11 @@ video.preview.on { opacity: 1; }
 
 /* ---- player ---- */
 body.playing { overflow: hidden; }
-.player { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; user-select: none; }
+.player { --side: 0px; position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; user-select: none; }
 .player[hidden] { display: none; }
-.player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.player > video { position: absolute; left: 0; top: 0; width: calc(100% - var(--side)); height: 100%; object-fit: contain; background: #000; }
 .player.idle { cursor: none; }
-.p-top, .p-bottom { position: absolute; left: 0; right: 0; padding: 18px 28px; transition: opacity .25s; }
+.p-top, .p-bottom { position: absolute; left: 0; right: var(--side); padding: 18px 28px; transition: opacity .25s; }
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
 .p-top { top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
 .p-head { min-width: 0; }
@@ -225,13 +225,13 @@ body.playing { overflow: hidden; }
 .p-osd { position: absolute; top: 96px; left: 28px; font-size: 22px; font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 12px rgba(0,0,0,.7);
   opacity: 0; transition: opacity .2s; pointer-events: none; font-variant-numeric: tabular-nums; }
 .p-osd.show { opacity: 1; }
-.p-spinner { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%;
+.p-spinner { position: absolute; left: calc((100% - var(--side)) / 2); top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%;
   border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin .8s linear infinite; opacity: 0; transition: opacity .2s; }
 .player.loading .p-spinner { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- captions ---- */
-.p-cap { position: absolute; left: 6%; right: 6%; bottom: 5.5%; text-align: center; pointer-events: none; transition: bottom .2s;
+.p-cap { position: absolute; left: 6%; right: calc(var(--side) + 6%); bottom: 5.5%; text-align: center; pointer-events: none; transition: bottom .2s;
   font-size: clamp(17px, 3.6vh, 44px); line-height: 1.42; font-weight: 600; white-space: pre-line; }
 .player:not(.idle) .p-cap { bottom: 128px; }
 .p-cap span { padding: .1em .42em; border-radius: .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -260,3 +260,25 @@ body.playing { overflow: hidden; }
 .p-ccbox div { display: flex; gap: 8px; }
 .p-ccbox .btn { height: 30px; font-size: 13px; }
 @media (max-width: 760px) { .p-vol, .p-mpv { display: none; } }
+
+/* ---- similar videos ---- */
+.player.side { --side: clamp(260px, 24vw, 400px); }
+.p-side { position: absolute; top: 0; right: 0; bottom: 0; width: var(--side); display: none; flex-direction: column; background: var(--bg); }
+.player.side .p-side { display: flex; }
+.p-side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 16px; }
+.p-side-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.p-side-note { padding: 0 16px 8px; color: #aaa; font-size: 12.5px; line-height: 1.4; }
+.p-side-note:empty { display: none; }
+.p-side-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 16px; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+.s-item { display: flex; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.s-item:hover { background: rgba(255,255,255,.08); }
+.s-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.s-item .thumb { flex: 0 0 46%; aspect-ratio: 16 / 9; height: auto; border-radius: 6px; }
+.s-text { min-width: 0; flex: 1; }
+.s-item .title { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; white-space: normal; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.s-item .sub { margin-top: 3px; font-size: 12px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-simbtn.on { color: var(--accent-2) !important; }
+.p-prev:disabled, .p-next:disabled { opacity: .35; pointer-events: none; }
+@media (max-width: 760px) { .player.side { --side: 45vw; } .s-item { flex-direction: column; } .s-item .thumb { flex: none; width: 100%; } }

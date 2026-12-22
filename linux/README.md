@@ -4,12 +4,12 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio-3.3.deb** to the Mint machine and double-click it.
+1. Copy **home-studio-3.4.deb** to the Mint machine and double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt install ~/Downloads/home-studio-3.3.deb`
+Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.4.deb`
 
 ## Start it
 
@@ -49,6 +49,31 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
 
+## Similar videos
+
+The sidebar next to the video lists what looks most like it. `s`, the button in
+the player, or the arrow at its top hides it and gives the video the whole width;
+it stays that way until you bring it back.
+
+- **It compares the pictures, not the names.** Twelve frames spread over each video
+  are described by an image model (CLIP) and compared scene by scene, so what's in
+  them counts: the place, the activity, the kind of shot. Titles, folders and sound
+  aren't used.
+- **Nothing is downloaded.** The model comes with Home Studio, in `engine/`.
+- **Each video is looked at once**, about a second or two each, at low priority while
+  Home Studio is open. The one you're watching goes first. It stops when it's done
+  or when you turn Home Studio off, and carries on from there next time.
+- It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
+  `~/.local/share/homestudio/`. Delete it to start over, or set `"similar": false` in
+  `config.json` there to turn it off.
+
+## Next and previous
+
+`>` and `<` (or the buttons) step through the list you started from, in the order
+shown: all the search results, or the row you clicked in. The next one also starts
+by itself when a video ends. A pick from the sidebar is slotted in after the
+current video, so `<` brings you back.
+
 ## Turn it off
 
 Any of these stops everything: the power button on the site, closing the
@@ -84,6 +109,8 @@ want the history and posters gone too.
 Captions: in Firefox, with a 53-second video that starts with one English word and
 then moves through Spanish, French, English, German, Japanese, Russian, Chinese and
 back. Most of that speech was computer-generated and clearer than real recordings.
+
+Similar videos and next / previous: in Chrome only, with 107 short real-world clips.
 
 On Ubuntu 24.04, which Mint 22 is built on, in a sandbox: installed from the
 .deb, started from its menu entry and by opening the icon in Nemo (Mint's file

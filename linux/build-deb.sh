@@ -6,13 +6,17 @@
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$SRC/linux}"
-VERSION="3.3"
+VERSION="3.4"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 chmod 755 "$ROOT"
 
 install -Dm644 "$SRC/server.py" "$ROOT/usr/share/home-studio/server.py"
 install -Dm644 "$SRC/captions.py" "$ROOT/usr/share/home-studio/captions.py"
+install -Dm644 "$SRC/similar.py" "$ROOT/usr/share/home-studio/similar.py"
+for f in clip-vit-b16.onnx libonnxruntime-linux-x86_64.so LICENSE-clip.txt LICENSE-onnxruntime.txt ThirdPartyNotices.txt; do
+  install -Dm644 "$SRC/engine/$f" "$ROOT/usr/share/home-studio/engine/$f"
+done
 for f in "$SRC"/static/*; do
   install -Dm644 "$f" "$ROOT/usr/share/home-studio/static/$(basename "$f")"
 done
@@ -25,7 +29,7 @@ mkdir -p "$ROOT/DEBIAN"
 cat > "$ROOT/DEBIAN/control" <<CONTROL
 Package: home-studio
 Version: $VERSION
-Architecture: all
+Architecture: amd64
 Maintainer: Home Studio <home-studio@localhost>
 Section: video
 Priority: optional

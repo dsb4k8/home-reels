@@ -89,7 +89,7 @@ function terms() { return q.value.toLowerCase().split(/\s+/).filter(Boolean); }
 function matches(v, ts) { const hay = v._hay; return ts.every((t) => hay.includes(t)); }
 
 // ---------------------------------------------------------------- cards
-function card(v, ts) {
+function card(v, ts, list = [v]) {
   const img = el("img", { alt: "", loading: "lazy", decoding: "async", draggable: "false" });
   img.addEventListener("load", () => img.classList.add("loaded"));
   img.addEventListener("error", () => img.remove());
@@ -110,7 +110,7 @@ function card(v, ts) {
       onclick: (e) => { e.stopPropagation(); revealId(v.id); } }, svg(ICON_FOLDER)),
     el("div", { class: "title" }, highlight(v.name, ts)),
     el("div", { class: "sub" }, highlight(rel, ts)));
-  c.addEventListener("click", () => play([v.id], false));
+  c.addEventListener("click", () => playFrom(v.id, list));
   c.addEventListener("focus", () => select(c, false));
   thumb.addEventListener("mouseenter", () => previewer.start(thumb, v.id, v.pos > 15 && !v.watched ? v.pos / v.duration : 0.2));
   thumb.addEventListener("mouseleave", () => previewer.stop());
@@ -129,7 +129,7 @@ function row(title, vids, ts, onSee) {
   return el("section", { class: "row" },
     el("div", { class: "row-head" }, el("h2", { text: title }),
       onSee ? el("button", { class: "see", text: `See all ${vids.length} ›`, onclick: onSee }) : null),
-    el("div", { class: "strip" }, vids.slice(0, ROW_LIMIT).map((v) => card(v, ts))));
+    el("div", { class: "strip" }, vids.slice(0, ROW_LIMIT).map((v) => card(v, ts, vids))));
 }
 
 // ---------------------------------------------------------------- render
@@ -165,7 +165,7 @@ function render() {
       el("h1", { text: h.name }),
       el("div", { class: "meta", text: [fmtDur(h.duration), h.ext.toUpperCase(), fmtSize(h.size), fmtDate(h.mtime)].filter(Boolean).join("  ·  ") }),
       el("div", { class: "row-btns" },
-        el("button", { class: "btn light big", onclick: () => play([h.id]) }, svg(ICON_PLAY), "Play"),
+        el("button", { class: "btn light big", onclick: () => playFrom(h.id, vids) }, svg(ICON_PLAY), "Play"),
         el("button", { class: "btn big", onclick: () => play(vids.map((v) => v.id), true) }, svg(ICON_SHUFFLE), `Shuffle all ${vids.length}`),
         el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { state.heroId = null; render(); } }, "↻")))));
   if (!player.open) heroPreview.start(heroBg, h.id, 0.1);
@@ -197,7 +197,7 @@ function renderResults(ts) {
     el("div", { class: "spacer" }),
     el("button", { class: "btn light", onclick: () => play(res.map((v) => v.id), false) }, svg(ICON_PLAY), "Play all"),
     el("button", { class: "btn", onclick: () => play(res.map((v) => v.id), true) }, svg(ICON_SHUFFLE), "Shuffle")));
-  const grid = el("div", { class: "grid" }, res.slice(0, state.gridLimit).map((v) => card(v, ts)));
+  const grid = el("div", { class: "grid" }, res.slice(0, state.gridLimit).map((v) => card(v, ts, res)));
   main.append(grid);
   if (res.length > state.gridLimit) {
     main.append(el("button", { class: "btn more", text: `Show ${Math.min(GRID_PAGE, res.length - state.gridLimit)} more`,
@@ -222,6 +222,12 @@ function play(ids, shuffle = false) {
   previewer.stop(); heroPreview.stop();
   player.play(ids, 0);
   if (shuffle) toast(`Shuffling ${ids.length}`);
+}
+// Start at one title and carry on through the list it was shown in: all the
+// search results, or the row it was picked from.
+function playFrom(id, list) {
+  previewer.stop(); heroPreview.stop();
+  player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)));
 }
 async function toggleWatched(id) {
   const v = state.byId.get(id); if (!v) return;
@@ -292,7 +298,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (e.shiftKey) return play(state.shown.map((v) => v.id), true);
     const c = selected && document.body.contains(selected) ? selected : $(".card");
-    if (c) play([c.dataset.id]);
+    if (c) c.click();
     return;
   }
   const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };

@@ -40,6 +40,11 @@
 
 <section id="player" class="player" hidden>
   <video playsinline preload="auto"></video>
+  <aside class="p-side" aria-label="Similar videos">
+    <div class="p-side-head"><h2>Similar videos</h2><button class="p-side-hide btn ghost icon" title="Hide (s)" aria-label="Hide similar videos"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="p-side-note" role="status"></div>
+    <div class="p-side-list"></div>
+  </aside>
   <div class="p-spinner"></div>
   <div class="p-cap" aria-live="off"></div>
   <div class="p-osd"></div>
@@ -62,6 +67,7 @@
       <button class="p-cc btn ghost icon" title="Captions (v)" aria-pressed="false">CC</button>
       <span class="p-ccopts" hidden><button class="p-ccstyle">Aa</button><button class="p-ccmode">EN</button></span>
       <button class="p-mpv btn ghost" title="Open this title in mpv at the same spot">Open in mpv</button>
+      <button class="p-simbtn btn ghost icon" title="Similar videos (s)" aria-label="Similar videos" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM15 5v14M17.5 9h1M17.5 12h1M17.5 15h1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="p-full btn ghost icon" title="Fullscreen (f)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </div>
   </div>
@@ -112,14 +118,16 @@
     <dt><kbd>v</kbd> · <kbd>j</kbd> · <kbd>c</kbd></dt><dd>Captions on / off · English, original or both · style</dd>
     <dt><kbd>m</kbd> · <kbd>9</kbd> <kbd>0</kbd></dt><dd>Mute · volume down / up</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd> · <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Seek 5 s · 1 min (hold <kbd>Shift</kbd> for 1 s / 5 s)</dd>
-    <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous in the list</dd>
+    <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous video on the page you started from</dd>
     <dt><kbd>l</kbd> · <kbd>o</kbd></dt><dd>A-B loop · show position</dd>
+    <dt><kbd>s</kbd></dt><dd>Show / hide similar videos</dd>
     <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
   </dl>
   <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
 </dialog>
 
 <script src="/static/captions.js"></script>
+<script src="/static/similar.js"></script>
 <script src="/static/player.js"></script>
 <script src="/static/app.js"></script>
 </body>
