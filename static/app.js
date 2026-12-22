@@ -106,7 +106,7 @@ function card(v, ts) {
   const rel = v.rel.includes("/") ? v.rel.slice(0, v.rel.lastIndexOf("/")) : v.root.split("/").pop();
   const c = el("div", { class: "card", role: "button", tabindex: "0", "data-id": v.id, title: v.path },
     thumb,
-    el("button", { class: "reveal", title: "Show in Finder (R)", tabindex: "-1",
+    el("button", { class: "reveal", title: `Show in ${state.platform === "darwin" ? "Finder" : "its folder"} (R)`, tabindex: "-1",
       onclick: (e) => { e.stopPropagation(); revealId(v.id); } }, svg(ICON_FOLDER)),
     el("div", { class: "title" }, highlight(v.name, ts)),
     el("div", { class: "sub" }, highlight(rel, ts)));
@@ -116,6 +116,8 @@ function card(v, ts) {
   thumb.addEventListener("mouseleave", () => previewer.stop());
   return c;
 }
+
+function addRow(r) { if (r) main.append(r); }  // empty rows are left out
 
 function progBar(f) {
   const i = el("i"); i.style.width = `${Math.min(100, f * 100).toFixed(1)}%`;
@@ -140,7 +142,7 @@ function render() {
   if (!state.folders.length) return renderEmpty();
 
   const notices = [];
-  if (!state.ffmpeg) notices.push("ffmpeg isn't installed, so there are no posters and only mp4/mov/webm files can play. In Terminal: brew install ffmpeg");
+  if (!state.ffmpeg) notices.push(`ffmpeg isn't installed, so there are no posters and only mp4/mov/webm files can play. In Terminal: ${state.install} ffmpeg`);
   for (const n of notices) main.append(el("div", { class: "notice", text: n }));
 
   if (ts.length) return renderResults(ts);
@@ -170,16 +172,16 @@ function render() {
 
   const recent = [...vids].sort((a, b) => b.mtime - a.mtime);
   const cont = vids.filter((v) => v.pos > 0 && !v.watched).sort((a, b) => b.last - a.last);
-  main.append(row("Continue watching", cont, ts));
-  main.append(row("Recently added", recent, ts));
+  addRow(row("Continue watching", cont, ts));
+  addRow(row("Recently added", recent, ts));
 
   const groups = new Map();
   for (const v of vids) { const k = v.group; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); }
   const names = [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
-  for (const g of names) main.append(row(g, groups.get(g), ts, () => setQuery(g)));
+  for (const g of names) addRow(row(g, groups.get(g), ts, () => setQuery(g)));
 
   const rediscover = [...vids].sort(() => Math.random() - 0.5);
-  main.append(row("Rediscover", rediscover, ts));
+  addRow(row("Rediscover", rediscover, ts));
 }
 
 function renderResults(ts) {
@@ -208,7 +210,7 @@ function renderEmpty() {
   main.append(el("div", { class: "empty" },
     el("div", { class: "big-icon" }, svg(ICON_FOLDER)),
     el("h1", { text: "Add your video folders" }),
-    el("p", { text: "Point Home Studio at one or more folders, like your Home Videos folder. Everything stays on this Mac: nothing is uploaded and nothing leaves 127.0.0.1." }),
+    el("p", { text: "Point Home Studio at one or more folders, like your Home Videos folder. Everything stays on this computer: nothing is uploaded and nothing leaves 127.0.0.1." }),
     el("button", { class: "btn primary big", onclick: () => openLibrary() }, "Add a folder…")));
 }
 
@@ -393,6 +395,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { pre
 async function load() {
   const d = await api("/api/library");
   state.folders = d.folders; state.mpv = d.mpv; state.ffmpeg = d.ffmpeg; state.scanning = d.scanning;
+  state.platform = d.platform; state.install = d.install;
   state.videos = d.videos.map((v) => ({ ...v, _hay: v.rel.toLowerCase() }));
   state.byId = new Map(state.videos.map((v) => [v.id, v]));
   render();

@@ -1,5 +1,7 @@
 # Home Studio
 
+(This page is for the Mac. For Linux Mint, see `linux/README.md`.)
+
 A private, Netflix-style player for the video folders on your Mac. Browse
 everything as rows of posters, hover to see the real video play, type a few
 letters to find the thing on the tip of your tongue, and press Enter. It plays

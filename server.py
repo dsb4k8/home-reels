@@ -33,6 +33,7 @@ VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", "
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_PORT = 8765
 PROBE_VERSION = 2
+INSTALL_CMD = "brew install" if sys.platform == "darwin" else "sudo apt install"
 
 # What a browser can play straight from disk (checked again in the page).
 DIRECT_CONTAINERS = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm"}
@@ -69,6 +70,10 @@ class Store:
         self.data_dir = data_dir
         self.thumb_dir = data_dir / "thumbs"
         self.thumb_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            data_dir.chmod(0o700)  # posters and watch history are for this user only
+        except OSError:
+            pass
         self.config_path = data_dir / "config.json"
         self.index_path = data_dir / "index.json"
         self.watch_path = data_dir / "watch.json"
@@ -193,7 +198,7 @@ class Store:
                         # folder (a symlink pointing elsewhere is skipped).
                         if not stat.S_ISREG(st.st_mode) or not (real == root_real or real.startswith(root_real + os.sep)):
                             continue
-                        vid = hashlib.sha1(full.encode()).hexdigest()[:16]
+                        vid = hashlib.sha1(os.fsencode(full)).hexdigest()[:16]
                         rel = os.path.relpath(full, root_p)
                         parts = Path(rel).parts
                         found[vid] = {
@@ -525,7 +530,8 @@ class Player:
 
     def __init__(self, store: Store):
         self.store = store
-        self.sock_path = str(Path(tempfile.gettempdir()) / f"homestudio-mpv-{os.getuid()}.sock")
+        run_dir = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+        self.sock_path = str(Path(run_dir) / f"homestudio-mpv-{os.getuid()}.sock")
 
     @property
     def mpv(self):
@@ -547,7 +553,7 @@ class Player:
     def play(self, path, start=0.0):
         mpv = self.mpv
         if not mpv:
-            raise RuntimeError("mpv isn't installed (brew install mpv)")
+            raise RuntimeError(f"mpv isn't installed ({INSTALL_CMD} mpv)")
         reuse = self.store.config.get("reuse_mpv_window", True)
         opts = f"start={start:.2f}" if start > 1 else ""
         cmds = [["loadfile", path, "replace", -1, opts] if opts else ["loadfile", path, "replace"],
@@ -566,9 +572,19 @@ class Player:
 
 
 def pick_folder_dialog() -> str:
-    """Native macOS folder picker; empty string if cancelled or unsupported."""
+    """Native folder picker (Finder's on a Mac, zenity's on Linux); empty string if cancelled."""
     if sys.platform != "darwin":
-        return ""
+        zenity = shutil.which("zenity")
+        if not zenity:
+            raise RuntimeError("No folder picker found (sudo apt install zenity). You can paste a path instead.")
+        videos = Path.home() / "Videos"
+        start = videos if videos.is_dir() else Path.home()
+        r = subprocess.run([zenity, "--file-selection", "--directory", f"--title=Add a folder to {APP_NAME}",
+                            f"--filename={start}/"],
+                           stdin=subprocess.DEVNULL, capture_output=True)
+        if r.returncode not in (0, 1):  # 1 = cancelled
+            raise RuntimeError("The folder picker didn't open. You can paste a path instead.")
+        return os.fsdecode(r.stdout).rstrip("\n") if r.returncode == 0 else ""
     script = ('POSIX path of (choose folder with prompt "Add a folder to ' + APP_NAME + '")')
     r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -577,8 +593,20 @@ def pick_folder_dialog() -> str:
 def reveal(path: str):
     if sys.platform == "darwin":
         subprocess.Popen(["open", "-R", path])
-    elif shutil.which("xdg-open"):
-        subprocess.Popen(["xdg-open", os.path.dirname(path)])
+        return
+    # Ask the file manager (Nemo on Mint) to open the folder with the file selected.
+    if shutil.which("gdbus"):
+        uri = Path(path).as_uri().replace("'", "%27")
+        try:
+            r = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                                "--object-path", "/org/freedesktop/FileManager1",
+                                "--method", "org.freedesktop.FileManager1.ShowItems", f"['{uri}']", ""],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+            if r.returncode == 0:
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    open_url(os.path.dirname(path))
 
 
 # ---------------------------------------------------------------------------
@@ -803,6 +831,8 @@ class Handler(BaseHTTPRequestHandler):
                     "videos": [self._video_out(r) for r in vids],
                     "scanning": s.scanning,
                     "last_scan": s.last_scan,
+                    "platform": sys.platform,
+                    "install": INSTALL_CMD,
                     "mpv": bool(self.player.mpv),
                     "ffmpeg": bool(self.media.ffmpeg),
                     "encoder": self.media.encoder() if self.media.ffmpeg else "",
@@ -902,10 +932,19 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, b"not found", "text/plain")
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # A browser dropping a connection mid-request is normal; don't fill the window with it.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 def open_url(url: str):
     opener = "open" if sys.platform == "darwin" else "xdg-open"
     if shutil.which(opener):
-        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Its own session, so a browser started from here outlives our terminal window.
+        subprocess.Popen([opener, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def main():
@@ -926,7 +965,7 @@ def main():
     media = Media(store)
     Handler.store, Handler.media, Handler.player, Handler.port = store, media, Player(store), args.port
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        httpd = Server(("127.0.0.1", args.port), Handler)
     except OSError:
         print(f"{APP_NAME}: already running at {url}", flush=True)
         if args.open:
@@ -941,7 +980,14 @@ def main():
 
     # Closing the Terminal window (SIGHUP), Ctrl+C or a kill all end up in the
     # same clean shutdown below.
+    def backstop():
+        # If a clean shutdown ever gets stuck, end the process anyway.
+        t = threading.Timer(8, lambda: os._exit(1))
+        t.daemon = True
+        t.start()
+
     def on_signal(signum, frame):
+        backstop()
         raise KeyboardInterrupt
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, on_signal)
@@ -949,6 +995,17 @@ def main():
     auto_quit = store.config.get("auto_quit", True)
     grace = float(os.environ.get("HOMESTUDIO_BYE_GRACE", 60))
     idle = float(os.environ.get("HOMESTUDIO_IDLE_QUIT", 180))
+
+    parent = os.getppid()
+
+    def orphan_check():
+        # Started from a terminal window that is now gone: never stay behind.
+        while os.getppid() == parent:
+            time.sleep(2)
+        backstop()
+        httpd.shutdown()
+    if args.open:
+        threading.Thread(target=orphan_check, daemon=True).start()
 
     def watchdog():
         # Stop by itself once no Home Studio tab is open: a minute after the last
@@ -985,6 +1042,7 @@ def main():
     finally:
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(sig, signal.SIG_IGN)
+        backstop()
         media.stop_all()
         httpd.server_close()
         store.save_meta()
