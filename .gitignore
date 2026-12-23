@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# Built packages
+*.deb
+*.zip
+
+# Personal data, if the app is run with its data folder in here
+config.json
+index.json
+watch.json
+similar.jsonl
+thumbs/
+captions/

@@ -1,0 +1,4 @@
+engine/*.onnx binary
+engine/*.dylib binary
+engine/*.so binary
+*.png binary
