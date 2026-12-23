@@ -392,6 +392,7 @@ let lastPlayed = null;
 const player = new PlayerUI({
   videoById: (id) => state.byId.get(id),
   hasMpv: () => state.mpv,
+  search: (ts) => state.videos.filter((v) => matches(v, ts)),
   onProgress: (id, pos, dur) => { const v = state.byId.get(id); if (v) { v.pos = pos; lastPlayed = id; } },
   onClose: () => { refresh(lastPlayed || player.id); },
 });

@@ -44,7 +44,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 2. Unzip, then in Terminal clear macOS's download flag and start it (once):
 
    ```sh
-   cd ~/Downloads/home-studio-3.6 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   cd ~/Downloads/home-studio-3.7 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
    ```
 
    After that you can just **double-click `Home Studio.command`** in Finder. A
@@ -137,6 +137,18 @@ from the library.
   `config.json` there to turn it off.
 - Needs macOS 13.4 or later. On an older one everything else still works.
 
+## Search while watching
+
+A magnifying glass sits at the top right and comes and goes with the title. Rest the
+mouse on it and a search field slides open (or press `Ctrl`+`F` / `⌘F`). Matches drop
+down under it while your video keeps playing. It searches the same way as the library.
+`↑` `↓` choose, `Enter` or a click plays, and `<` brings you back to what you were watching.
+
+Once you've typed something it stays open until you pick a video, press `Esc` or click
+elsewhere. The player's keys are off while it's open, except `Space` in an empty field,
+which still pauses. In fullscreen, `Esc` also leaves fullscreen, because the browser
+keeps that key for itself.
+
 ## Next and previous
 
 `>` and `<` (or the buttons) step through the list you started from, in the order
@@ -180,6 +192,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
 | `>` `<` / `Enter` | Next / previous in the list you started from |
 | `s` · `a` | Show / hide similar videos · play them next |
+| `Ctrl`/`⌘`+`F` | Search without leaving the video |
 | `l` · `o` | A-B loop · show position |
 | `f` · `q` / `Esc` | Fullscreen · close |
 | Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |

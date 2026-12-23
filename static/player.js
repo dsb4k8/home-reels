@@ -189,6 +189,7 @@ class PlayerUI {
     this.$ = (s) => this.root.querySelector(s);
     this.cc = new Captions(this);
     this.similar = new SimilarBar(this);
+    this.search = new PlayerSearch(this);
     this.bind();
   }
 
@@ -214,6 +215,13 @@ class PlayerUI {
     this.guest = false;
     this.queue.splice(this.index + 1, 0, id);
     this.next(1);
+  }
+
+  // A pick from the search. While the similar list is playing, one that isn't in it
+  // goes back to the normal list first.
+  playFound(id) {
+    if (this.detour && !this.queue.includes(id, 1)) this.similar.setAuto(false);
+    this.playNow(id);
   }
 
   // Play the similar list after this video, instead of what was coming.
@@ -279,6 +287,7 @@ class PlayerUI {
   close() {
     if (!this.open) return;
     this.saveProgress(true);
+    this.search.hide();
     this.cc.load(null);
     this.detour = null;
     this.similar.load(null);
@@ -385,7 +394,7 @@ class PlayerUI {
   poke() {
     this.root.classList.remove("idle");
     clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging && !this.cc.asking) this.root.classList.add("idle"); }, 2200);
+    this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging && !this.cc.asking && !this.search.open) this.root.classList.add("idle"); }, 2200);
   }
 
   drawBar() {
@@ -456,6 +465,8 @@ class PlayerUI {
   key(e) {
     if (!this.open) return false;
     const k = e.key, shift = e.shiftKey;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !shift && k.toLowerCase() === "f") { e.preventDefault(); this.search.show(); return true; }
+    if (this.search.open) { this.search.key(e); return true; }
     // A sidebar title reached with Tab: Enter and space press it.
     if ((k === "Enter" || k === " ") && document.activeElement && document.activeElement.closest(".p-side")) return false;
     const map = {

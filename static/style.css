@@ -190,7 +190,7 @@ body.playing { overflow: hidden; }
 .player.idle { cursor: none; }
 .p-top, .p-bottom { position: absolute; left: 0; right: var(--side); padding: 18px 28px; transition: opacity .25s; }
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
-.p-top { top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
+.p-top { z-index: 3; top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
 .p-head { min-width: 0; }
 .p-title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-sub { color: #bbb; font-size: 13px; }
@@ -260,6 +260,30 @@ body.playing { overflow: hidden; }
 .p-ccbox div { display: flex; gap: 8px; }
 .p-ccbox .btn { height: 30px; font-size: 13px; }
 @media (max-width: 760px) { .p-vol, .p-mpv { display: none; } }
+
+/* ---- search in the player ---- */
+.p-find { position: relative; flex: none; display: flex; align-items: center; height: 36px; border-radius: 18px;
+  border: 1px solid transparent; transition: background .18s, border-color .18s; }
+.p-find.open { background: rgba(24,24,30,.92); border-color: rgba(255,255,255,.22); }
+.p-find > button.btn { width: 34px; height: 34px; }
+.p-find.open > button.btn { background: none; }
+.p-find input { width: 0; padding: 0; border: 0; background: none; outline: none; color: #fff; font-size: 14px; visibility: hidden;
+  user-select: text; -webkit-user-select: text; transition: width .18s ease-out; }
+.p-find.open input { width: clamp(150px, 20vw, 270px); padding-right: 14px; visibility: visible; }
+.p-find input::placeholder { color: #9a9aa6; }
+.p-found { position: absolute; top: 42px; right: 0; width: min(380px, 80vw); padding: 6px; border-radius: 12px; background: rgba(24,24,30,.97);
+  border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.p-found[hidden] { display: none; }
+.p-found-note { padding: 4px 8px 6px; color: #aaa; font-size: 12px; }
+.p-found-list { max-height: min(420px, calc(100vh - 260px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: #444 transparent; }
+.f-item { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 8px; cursor: pointer; }
+.f-item.sel { background: rgba(255,255,255,.12); }
+.f-item .thumb { flex: 0 0 84px; border-radius: 5px; }
+.f-item .thumb .ph { font-size: 13px; }
+.f-item .title { margin: 0; font-size: 13.5px; }
+.f-item .sub { margin: 2px 0 0; color: #aaa; }
+@media (prefers-reduced-motion: reduce) { .p-find, .p-find input { transition: none; } }
 
 /* ---- similar videos ---- */
 .player.side { --side: clamp(260px, 24vw, 400px); }

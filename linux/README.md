@@ -4,12 +4,12 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio-3.6.deb** to the Mint machine and double-click it.
+1. Copy **home-studio-3.7.deb** to the Mint machine and double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.6.deb`
+Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.7.deb`
 
 ## Start it
 
@@ -73,6 +73,18 @@ from the library.
 - It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
   `~/.local/share/homestudio/`. Delete it to start over, or set `"similar": false` in
   `config.json` there to turn it off.
+
+## Search while watching
+
+A magnifying glass sits at the top right and comes and goes with the title. Rest the
+mouse on it and a search field slides open (or press `Ctrl`+`F`). Matches drop
+down under it while your video keeps playing. It searches the same way as the library.
+`↑` `↓` choose, `Enter` or a click plays, and `<` brings you back to what you were watching.
+
+Once you've typed something it stays open until you pick a video, press `Esc` or click
+elsewhere. The player's keys are off while it's open, except `Space` in an empty field,
+which still pauses. In fullscreen, `Esc` also leaves fullscreen, because the browser
+keeps that key for itself.
 
 ## Next and previous
 

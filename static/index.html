@@ -52,6 +52,11 @@
     <button class="p-close btn ghost icon" title="Close (q)">✕</button>
     <div class="p-head"><div class="p-title"></div><div class="p-sub"></div></div>
     <div class="p-badges"></div>
+    <div class="p-find">
+      <button class="btn ghost icon" title="Search (Ctrl+F or ⌘F)" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4.2-4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <input type="text" placeholder="Search your videos" aria-label="Search your videos" role="combobox" aria-expanded="true" aria-controls="found" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="p-found" hidden><div class="p-found-note" role="status"></div><div class="p-found-list" id="found" role="listbox" aria-label="Matches"></div></div>
+    </div>
   </div>
   <div class="p-bottom">
     <div class="p-ccbox" role="status" hidden></div>
@@ -122,6 +127,7 @@
     <dt><kbd>l</kbd> · <kbd>o</kbd></dt><dd>A-B loop · show position</dd>
     <dt><kbd>s</kbd></dt><dd>Show / hide similar videos</dd>
     <dt><kbd>a</kbd></dt><dd>Play the similar videos next, or go back to the normal list</dd>
+    <dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd>+<kbd>F</kbd></dt><dd>Search without leaving the video</dd>
     <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
   </dl>
   <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
@@ -129,6 +135,7 @@
 
 <script src="/static/captions.js"></script>
 <script src="/static/similar.js"></script>
+<script src="/static/search.js"></script>
 <script src="/static/player.js"></script>
 <script src="/static/app.js"></script>
 </body>
