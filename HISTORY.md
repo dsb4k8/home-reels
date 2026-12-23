@@ -16,7 +16,22 @@ The history was tidied once more on 26 December 2026: an example folder name in 
 metadata inside screenshots and links in the commit messages were changed or removed in
 every commit. Apart from that example name, the app files are as described above.
 
-What is missing or different:
+## Versions
+
+| Version | Packaged | Commit | What changed |
+|---|---|---|---|
+| 1 | 21 Dec 2026, 08:26 UTC | 031f0c1 | Home Studio v1: browse local videos and play them in mpv |
+| 2 | 21 Dec 2026, 09:22 UTC | 13e374f | Play videos in the browser with mpv's keys |
+| 3.0 | 21 Dec 2026, 09:41 UTC | 7e7fc4f | Turn off fully, and never run in the background |
+| 3.1 | 22 Dec 2026, 04:25 UTC | c76fb93 | Add Linux Mint support, packaged as a .deb |
+| 3.2 | 22 Dec 2026, 07:00 UTC | 0c460a0 | Add offline captions and translation to English |
+| 3.3 | 22 Dec 2026, 07:08 UTC | bf339d5 | Bring captions to the Mac |
+| 3.4 | 22 Dec 2026, 08:38 UTC | 936c8fa | Add the similar videos sidebar, and fix next / previous |
+| 3.5 | 23 Dec 2026, 05:48 UTC | 08966f5 | Play the similar videos as a playlist |
+| 3.6 | 23 Dec 2026, 05:50 UTC | 761c349 | Show the position in the similar playlist |
+| 3.7 | 23 Dec 2026, 06:01 UTC | 245101d | Add search inside the player |
+
+## What is missing or different
 
 - The `v1` screenshots are lost. The screenshots in `v2` and later are the originals,
   and aren't always retaken for each version.
