@@ -267,6 +267,17 @@ body.playing { overflow: hidden; }
 .player.side .p-side { display: flex; }
 .p-side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 16px; }
 .p-side-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.p-side-head h2 { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-auto { display: inline-flex; align-items: center; gap: 7px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: #bbb;
+  font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.p-auto:hover, .p-auto[aria-checked="true"] { color: #fff; }
+.p-auto:focus-visible { outline: 2px solid var(--accent); }
+.p-auto i { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #55555f; transition: background .15s; }
+.p-auto i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.p-auto[aria-checked="true"] i { background: var(--accent); }
+.p-auto[aria-checked="true"] i::after { transform: translateX(12px); }
+.s-item.now { background: rgba(255,255,255,.13); }
+.s-item.now .title { color: var(--accent-2); }
 .p-side-note { padding: 0 16px 8px; color: #aaa; font-size: 12.5px; line-height: 1.4; }
 .p-side-note:empty { display: none; }
 .p-side-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 16px; scrollbar-width: thin; scrollbar-color: #444 transparent; }

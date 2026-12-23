@@ -41,7 +41,7 @@
 <section id="player" class="player" hidden>
   <video playsinline preload="auto"></video>
   <aside class="p-side" aria-label="Similar videos">
-    <div class="p-side-head"><h2>Similar videos</h2><button class="p-side-hide btn ghost icon" title="Hide (s)" aria-label="Hide similar videos"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="p-side-head"><h2>Similar videos</h2><button class="p-auto" role="switch" aria-checked="false" title="Play this list next, from the top (a)">Play these<i></i></button><button class="p-side-hide btn ghost icon" title="Hide (s)" aria-label="Hide similar videos"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="p-side-note" role="status"></div>
     <div class="p-side-list"></div>
   </aside>
@@ -121,6 +121,7 @@
     <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous video on the page you started from</dd>
     <dt><kbd>l</kbd> · <kbd>o</kbd></dt><dd>A-B loop · show position</dd>
     <dt><kbd>s</kbd></dt><dd>Show / hide similar videos</dd>
+    <dt><kbd>a</kbd></dt><dd>Play the similar videos next, or go back to the normal list</dd>
     <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
   </dl>
   <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>

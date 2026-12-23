@@ -4,12 +4,12 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio-3.4.deb** to the Mint machine and double-click it.
+1. Copy **home-studio-3.5.deb** to the Mint machine and double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.4.deb`
+Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.5.deb`
 
 ## Start it
 
@@ -54,6 +54,13 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 The sidebar next to the video lists what looks most like it. `s`, the button in
 the player, or the arrow at its top hides it and gives the video the whole width;
 it stays that way until you bring it back.
+
+**Play these** (or `a`) turns the list into the playlist. Your video plays to its end,
+then the list plays from the top, and `>` `<` step through it. The list holds still
+meanwhile. Turn it off and `>` `<` go back to the normal list where you left it, and
+similar videos are worked out again for whatever is playing. It also goes back to the
+normal list by itself after the last one, and starts off each time you open a video
+from the library.
 
 - **It compares the pictures, not the names.** Twelve frames spread over each video
   are described by an image model (CLIP) and compared scene by scene, so what's in

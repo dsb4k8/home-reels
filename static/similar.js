@@ -11,7 +11,10 @@ class SimilarBar {
     this.btn = player.$(".p-simbtn");
     this.on = localStorage.getItem("hs-similar") !== "0";
     this.id = null; this.shown = ""; this.timer = null; this.turn = 0;
+    this.auto = false;      // "Play these": the list is, or is about to become, the playlist
     this.preview = new Previewer("preview", 350);
+    this.autoBtn = player.$(".p-auto");
+    this.autoBtn.addEventListener("click", () => { this.setAuto(!this.auto); this.autoBtn.blur(); });
     this.btn.addEventListener("click", () => this.toggle());
     player.$(".p-side-hide").addEventListener("click", () => this.toggle());
     this.box.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true }); // scroll the list, don't seek
@@ -28,12 +31,45 @@ class SimilarBar {
     this.on = !this.on;
     localStorage.setItem("hs-similar", this.on ? "1" : "0");
     this.apply();
-    if (this.on) this.ask(); else this.quiet();
+    if (!this.on) this.quiet(); else if (!this.p.detour) this.ask();
     if (this.box.contains(document.activeElement)) document.activeElement.blur();
   }
   quiet() { clearTimeout(this.timer); this.turn++; this.preview.stop(); }
 
+  // On: the list as it stands becomes the playlist and stays put. Off: next and
+  // previous go back to the normal list, and similar is worked out afresh for
+  // whatever is playing.
+  setAuto(on) {
+    if (on === this.auto || !this.p.open) return;
+    this.auto = on;
+    this.autoBtn.setAttribute("aria-checked", on);
+    if (on) {
+      if (!this.on) this.toggle();
+      if (this.shown) this.begin();
+      this.p.osd("Playing similar videos");
+    } else {
+      this.p.endDetour();
+      this.load(this.p.id);
+      this.p.osd("Back to the normal list");
+    }
+  }
+  begin() {
+    this.quiet();
+    this.p.startDetour([...this.list.children].map((c) => c.dataset.id));
+    this.note.textContent = "";
+    this.mark();
+  }
+  mark() {
+    for (const [i, c] of [...this.list.children].entries()) {
+      const now = this.p.detour && i === this.p.index - 1;
+      c.classList.toggle("now", now);
+      if (now) { c.setAttribute("aria-current", "true"); c.scrollIntoView({ block: "nearest" }); } else c.removeAttribute("aria-current");
+    }
+  }
+
   load(id) {
+    if (id && this.p.detour) { this.id = id; this.mark(); return; }
+    if (!id) { this.auto = false; this.autoBtn.setAttribute("aria-checked", "false"); }
     this.quiet();
     this.id = id; this.shown = "";
     this.list.replaceChildren(); this.list.scrollTop = 0; this.note.textContent = "";
@@ -67,6 +103,7 @@ class SimilarBar {
     this.shown = key;
     this.preview.stop();
     this.list.replaceChildren(...d.ids.map((id) => this.p.api.videoById(id)).filter(Boolean).map((v) => this.item(v)));
+    if (this.auto && this.list.children.length) this.begin();
   }
 
   item(v) {

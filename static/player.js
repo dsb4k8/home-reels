@@ -181,6 +181,8 @@ class PlayerUI {
     this.engine = new Engine(this.v, "player");
     this.queue = []; this.index = 0; this.info = null; this.deint = false;
     this.loopA = null; this.loopB = null;
+    this.detour = null; // the normal { queue, index } while the similar list is playing
+    this.guest = false; // playing one left over from it
     this.speed = 1;
     this.lastSave = 0;
     this.hideTimer = null;
@@ -195,7 +197,7 @@ class PlayerUI {
   get duration() { return this.engine.duration; }
 
   async play(ids, index = 0, { resume = true } = {}) {
-    this.queue = ids; this.index = index;
+    this.queue = ids; this.index = index; this.detour = null; this.guest = false;
     if (!this.open) {
       this.root.hidden = false;
       document.body.classList.add("playing");
@@ -207,9 +209,44 @@ class PlayerUI {
   // A pick from the sidebar slots in right after this one, so "previous" comes
   // back here and "next" carries on through the list.
   playNow(id) {
+    if (this.detour) { this.index = this.queue.indexOf(id, 1); this.loadCurrent(); return; }
     this.queue = [...this.queue];
+    this.guest = false;
     this.queue.splice(this.index + 1, 0, id);
     this.next(1);
+  }
+
+  // Play the similar list after this video, instead of what was coming.
+  startDetour(ids) {
+    const id = this.id;
+    if (this.guest) this.dropGuest(-1);
+    this.detour = { queue: this.queue, index: this.index };
+    this.queue = [id, ...ids]; this.index = 0;
+    this.updateSpot();
+  }
+  // Back to the normal list. What's playing sits in it as a guest, after the video
+  // the detour started from, so "next" is what it was going to be before.
+  endDetour() {
+    if (!this.detour) return;
+    const { queue, index } = this.detour, id = this.id;
+    this.detour = null;
+    this.queue = [...queue]; this.index = index;
+    if (id !== queue[index]) { this.queue.splice(++this.index, 0, id); this.guest = true; }
+    this.updateSpot();
+  }
+  // Moving on from a guest takes it out again, so it doesn't turn up twice.
+  dropGuest(d) {
+    this.guest = false;
+    this.queue.splice(this.index, 1);
+    if (d < 0) this.index--;
+    return this.index;
+  }
+  updateSpot() {
+    const n = this.queue.length, v = this.api.videoById(this.id) || {};
+    this.$(".p-sub").textContent = this.detour ? (this.index ? `Similar videos: ${this.index} of ${n - 1}` : "Similar videos up next")
+      : n > 1 ? `${this.index + 1} of ${n}` : (v.group || "");
+    this.$(".p-prev").disabled = this.index === 0;
+    this.$(".p-next").disabled = this.index === n - 1 && !(this.detour && this.detour.index < this.detour.queue.length - 1);
   }
 
   async loadCurrent(resume = true, start = null) {
@@ -218,9 +255,7 @@ class PlayerUI {
     let info;
     const v = this.api.videoById(id) || {};
     this.$(".p-title").textContent = v.name || "";
-    this.$(".p-sub").textContent = this.queue.length > 1 ? `${this.index + 1} of ${this.queue.length}` : (v.group || "");
-    this.$(".p-prev").disabled = this.index === 0;
-    this.$(".p-next").disabled = this.index === this.queue.length - 1;
+    this.updateSpot();
     this.similar.load(id);
     try { info = await probe(id); } catch (_) { this.osd("Couldn't read this file"); return; }
     if (id !== this.id || !this.open) return;
@@ -245,6 +280,7 @@ class PlayerUI {
     if (!this.open) return;
     this.saveProgress(true);
     this.cc.load(null);
+    this.detour = null;
     this.similar.load(null);
     this.engine.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -312,9 +348,11 @@ class PlayerUI {
     this.updateBadges();
   }
   next(d) {
+    if (this.detour && this.index + d >= this.queue.length) this.similar.setAuto(false); // played them all: carry on as normal
     const i = this.index + d;
     if (i < 0 || i >= this.queue.length) { this.osd(d > 0 ? "End of list" : "Start of list"); return false; }
-    this.index = i; this.loadCurrent(); return true;
+    this.index = this.guest ? this.dropGuest(d) : i;
+    this.loadCurrent(); return true;
   }
   abLoop() {
     const t = this.v.currentTime;
@@ -432,6 +470,7 @@ class PlayerUI {
       9: () => this.volume(-0.02), 0: () => this.volume(0.02), "/": () => this.volume(-0.02), "*": () => this.volume(0.02),
       d: () => this.toggleDeint(), D: () => this.toggleDeint(),
       v: () => this.cc.toggle(), j: () => this.cc.nextMode(), c: () => this.cc.nextStyle(),
+      a: () => this.similar.setAuto(!this.similar.auto), A: () => this.similar.setAuto(!this.similar.auto),
       s: () => this.similar.toggle(), S: () => this.similar.toggle(),
       f: () => this.fullscreen(), F: () => this.fullscreen(),
       ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
