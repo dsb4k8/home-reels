@@ -4,12 +4,12 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio-3.5.deb** to the Mint machine and double-click it.
+1. Copy **home-studio-3.6.deb** to the Mint machine and double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.5.deb`
+Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.6.deb`
 
 ## Start it
 

@@ -44,7 +44,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 2. Unzip, then in Terminal clear macOS's download flag and start it (once):
 
    ```sh
-   cd ~/Downloads/home-studio-3.5 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   cd ~/Downloads/home-studio-3.6 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
    ```
 
    After that you can just **double-click `Home Studio.command`** in Finder. A

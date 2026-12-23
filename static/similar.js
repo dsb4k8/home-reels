@@ -8,6 +8,7 @@ class SimilarBar {
     this.box = player.$(".p-side");
     this.list = player.$(".p-side-list");
     this.note = player.$(".p-side-note");
+    this.head = player.$(".p-side-head h2");
     this.btn = player.$(".p-simbtn");
     this.on = localStorage.getItem("hs-similar") !== "0";
     this.id = null; this.shown = ""; this.timer = null; this.turn = 0;
@@ -60,6 +61,8 @@ class SimilarBar {
     this.mark();
   }
   mark() {
+    const i = this.p.index, n = this.p.queue.length - 1;
+    this.head.textContent = !this.p.detour ? "Similar videos" : i ? `Playing similar, ${i} of ${n}` : `Playing ${n} similar next`;
     for (const [i, c] of [...this.list.children].entries()) {
       const now = this.p.detour && i === this.p.index - 1;
       c.classList.toggle("now", now);
@@ -72,6 +75,7 @@ class SimilarBar {
     if (!id) { this.auto = false; this.autoBtn.setAttribute("aria-checked", "false"); }
     this.quiet();
     this.id = id; this.shown = "";
+    this.head.textContent = "Similar videos";
     this.list.replaceChildren(); this.list.scrollTop = 0; this.note.textContent = "";
     if (id && this.on) this.ask();
   }
