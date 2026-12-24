@@ -4,12 +4,14 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Copy **home-studio-3.7.deb** to the Mint machine and double-click it.
+1. Get **home-studio-3.7.deb**: build it from this repository with
+   `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ~/Downloads/home-studio-3.7.deb`
+Or in a terminal: `sudo apt-get install ./linux/home-studio-3.7.deb`. Use this if
+Mint's installer window stops with an error.
 
 ## Start it
 
@@ -138,5 +140,4 @@ flv and an interlaced tape in Firefox with the mpv keys. Closing the terminal
 window, Ctrl+C and closing the tab each stopped the server and every ffmpeg.
 The server also ran on Python 3.8 and 3.10, the versions in Mint 20 and 21.
 
-**Not yet run on a real Mint machine**, so the Cinnamon menu, its "Add to
-desktop" item and Mint's own package installer window are untested.
+Version 3.7 also runs on a real Linux Mint machine.

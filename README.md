@@ -1,252 +1,112 @@
 # Home Studio
 
-A private, Netflix-style player for the video folders on your Mac. Browse
-everything as rows of posters, hover to see the real video play, type a few
-letters to find the thing on the tip of your tongue, and press Enter. It plays
-right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
-`d` deinterlace, `m` mute and the rest.
+A private, Netflix-style home for the videos already on your computer. Browse your
+folders as rows of posters, type a few letters to find the one on the tip of your
+tongue, and play it right there with [mpv](https://mpv.io)'s keys.
 
-## Privacy and security
+It runs entirely on your own machine. There's no account, no uploading and no tracking.
 
-- The server listens on **127.0.0.1 only**; nothing on your network can reach it.
-- It makes **no outside requests**: no CDNs, web fonts, analytics or update checks.
-  The one exception is the caption download, and only if you click it (see Captions).
-  The page's Content-Security-Policy only allows loading from itself.
-- **Other websites can't use it.** Each launch makes a new secret key that the
-  page receives as an HttpOnly, SameSite=Strict cookie, and every request except
-  the front page must carry it. On top of that, requests a browser marks as started by
-  another site (even another port on this Mac) are refused, the `Host` must be
-  `127.0.0.1`/`localhost` (blocks DNS-rebinding), POSTs from a foreign `Origin`
-  are refused, and there are no CORS headers. Tested with a page on another origin
-  trying fetch, form-style POST, `<img>` and `<video>`: all blocked.
-- **It only serves your videos.** Files are served by an id from the scan, never by
-  path; the scan only takes regular files that really live inside the folders you
-  added (a symlink pointing elsewhere is skipped). Static files are confined to `static/`.
-- Your videos are never copied or modified. The only things stored are one small
-  poster per title (about 10 to 40 KB), the folder list and your watch history, all in
-  `~/Library/Application Support/HomeStudio/`. Hover previews are streamed, not saved.
-- Python standard library only (captions add their own engine), and no third-party JavaScript. Programs already
-  running as you on this Mac can reach 127.0.0.1 like any local app, but they could
-  read your files directly anyway.
-- `xattr -dr com.apple.quarantine` (below) only removes macOS's "downloaded from
-  the internet" tag from this folder's files. It doesn't open ports or change settings.
+![The home page: a featured video above rows of posters](screenshots/home.png)
 
-## Setup
+## What it does
 
-1. Install the tools, if you don't have them:
+- **Finds things fast.** Just start typing. Search looks at file and folder names,
+  and several words can go in any order.
+- **Plays almost anything.** mp4, mov, webm, mkv, avi, wmv, flv and more. What a browser
+  can't play is converted on the fly, without changing your files.
+- **Keeps mpv's keys.** Step frame by frame, change speed, deinterlace, loop a section.
+- **Previews on hover.** Rest the mouse on a poster and the real video plays, muted.
+- **Suggests similar videos** by what's in the picture, not by title.
+- **Captions speech and translates it to English**, even when the language changes
+  partway through.
+- **Remembers where you stopped**, so you can pick a video up again later.
 
-   ```sh
-   brew install ffmpeg python
-   ```
+![The player, with similar videos in the sidebar](screenshots/player.png)
 
-   (`mpv` is optional now; if it's installed you get an **Open in mpv** button.)
+## Install
 
-2. Unzip, then in Terminal clear macOS's download flag and start it (once):
+You need Python 3 and [ffmpeg](https://ffmpeg.org). The download is about 100 MB,
+because the image model behind similar videos is included.
 
-   ```sh
-   cd ~/Downloads/home-studio-3.7 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
-   ```
+### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
 
-   After that you can just **double-click `Home Studio.command`** in Finder. A
-   Terminal window opens (that window *is* the server; close it to stop) and your
-   browser opens the site.
-
-   Why: macOS blocks scripts downloaded from the internet, and on recent versions
-   right-click › Open no longer gets around it. Instead of the command above you can
-   also go to System Settings › Privacy & Security and click **Open Anyway**. Running
-   it as `bash "Home Studio.command"` from Terminal always works, even without
-   clearing the flag.
-
-   Want a Dock icon? Run `bash macos/build-app.sh` from the unzipped folder: it
-   makes **Home Studio.app** in `~/Applications`, which simply opens that same
-   Terminal window. Nothing ever runs hidden in the background.
-
-3. Click **Add a folder…** and pick e.g. your `Home Videos` folder. Add as many
-   folders as you like from **Library**; they're remembered.
-
-macOS may ask once whether Python can access a folder (Desktop, Documents,
-Downloads or an external drive). Say yes; that's the server reading your videos.
-
-## Turning it off
-
-Home Studio only runs while its Terminal window is open, and any of these stops
-it completely, including every ffmpeg it started:
-
-- the **power button** (top right of the site), or Library › Turn off Home Studio
-- **closing the browser tab**: it stops by itself about a minute later
-  (also if the browser quits or crashes, within ~3 minutes)
-- **Ctrl+C** in its Terminal window, or **closing that window**
-
-To check nothing is left: `lsof -nP -iTCP:8765 -sTCP:LISTEN` prints nothing.
-Don't want the auto-stop? Set `"auto_quit": false` in
-`~/Library/Application Support/HomeStudio/config.json`.
-
-## Captions and translation
-
-Press **CC** in the player (or `v`). Two small buttons appear next to it:
-
-| Button | Key | What it does |
-|---|---|---|
-| **CC** | `v` | Captions on / off |
-| **Aa** | `c` | Style: white on black, black on white, black or white with no background. The button shows the current one. |
-| **EN** | `j` | Text: English, the original language, both, or the video's own subtitles if it has any |
-
-- **One-time setup.** The first time, it offers a 0.9 GB download (about 0.6 GB on
-  disk afterwards): the Whisper speech model from GitHub, and its engine
-  (sherpa-onnx and numpy) from PyPI. Nothing is fetched until you click Download, and
-  each file is checked against a fixed fingerprint. It carries on if it's cut off.
-  Nothing is added to your Mac's own Python; it all stays in Home Studio's data folder.
-- **Offline after that.** Listening and translating happen on this Mac.
-- **Language is detected again for every stretch of speech**, not once per video,
-  so an English "Okay!" before a Spanish video, or a video that keeps switching,
-  comes out right. Speech is translated to English only; that's what the model can do.
-- Captions are made a few minutes ahead while you watch, starting where you are, and
-  kept so a title is instant next time. Delete `captions/titles/` in
-  `~/Library/Application Support/HomeStudio/` to forget them, or the whole
-  `captions/` folder to remove the model too.
-- The speech engine is a separate low-priority process, only running while captions
-  need it. It uses up to 4 cores and about 1.2 GB of memory. If the Mac can't
-  keep up, it switches to a smaller, less accurate model by itself.
-- Works on Apple silicon and Intel, with Python 3.9 to 3.15 (macOS 11 or later).
-- It's machine transcription: expect mistakes, above all with names, very short
-  phrases, singing, and people talking over each other.
-
-## Similar videos
-
-The sidebar next to the video lists what looks most like it. `s`, the button in
-the player, or the arrow at its top hides it and gives the video the whole width;
-it stays that way until you bring it back.
-
-**Play these** (or `a`) turns the list into the playlist. Your video plays to its end,
-then the list plays from the top, and `>` `<` step through it. The list holds still
-meanwhile. Turn it off and `>` `<` go back to the normal list where you left it, and
-similar videos are worked out again for whatever is playing. It also goes back to the
-normal list by itself after the last one, and starts off each time you open a video
-from the library.
-
-- **It compares the pictures, not the names.** Twelve frames spread over each video
-  are described by an image model (CLIP) and compared scene by scene, so what's in
-  them counts: the place, the activity, the kind of shot. Titles, folders and sound
-  aren't used.
-- **Nothing is downloaded.** The model comes with Home Studio, in `engine/`.
-- **Each video is looked at once**, about a second or two each, at low priority while
-  Home Studio is open. The one you're watching goes first. It stops when it's done
-  or when you turn Home Studio off, and carries on from there next time.
-- It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
-  `~/Library/Application Support/HomeStudio/`. Delete it to start over, or set `"similar": false` in
-  `config.json` there to turn it off.
-- Needs macOS 13.4 or later. On an older one everything else still works.
-
-## Search while watching
-
-A magnifying glass sits at the top right and comes and goes with the title. Rest the
-mouse on it and a search field slides open (or press `Ctrl`+`F` / `⌘F`). Matches drop
-down under it while your video keeps playing. It searches the same way as the library.
-`↑` `↓` choose, `Enter` or a click plays, and `<` brings you back to what you were watching.
-
-Once you've typed something it stays open until you pick a video, press `Esc` or click
-elsewhere. The player's keys are off while it's open, except `Space` in an empty field,
-which still pauses. In fullscreen, `Esc` also leaves fullscreen, because the browser
-keeps that key for itself.
-
-## Next and previous
-
-`>` and `<` (or the buttons) step through the list you started from, in the order
-shown: all the search results, or the row you clicked in. The next one also starts
-by itself when a video ends. A pick from the sidebar is slotted in after the
-current video, so `<` brings you back.
-
-## How playback works
-
-| Your file | What happens | Cost |
-|---|---|---|
-| mp4 / mov / m4v / webm with normal codecs | Played as it is, straight from disk | None |
-| mkv (or mp4) with H.264 / HEVC inside | Repackaged on the fly; the video isn't re-encoded | Next to nothing |
-| avi, wmv, flv, mpg, DV, odd codecs | Transcoded live by ffmpeg (VideoToolbox hardware encoder on a Mac) | Some CPU while playing |
-| `d` pressed | Deinterlaced live (bwdif, double rate like mpv) | Some CPU while on |
-
-The bottom-right badge in the player says which one you're getting. Seeking works
-the same in all cases; jumping outside what's loaded restarts the stream at the
-new spot in well under a second. If a file won't play in the browser,
-**Open in mpv** hands it over at the same position.
-
-## Keys
-
-| Library | |
-|---|---|
-| Just start typing, or `/` | Search: case-insensitive substring on the path, like `find -ipath "*term*"`. Several words must all match, in any order. |
-| `Enter` / `Shift`+`Enter` | Play the selected title / shuffle everything shown |
-| Arrow keys | Move between titles |
-| Hover | Muted preview of the real video (resumes where you left off) |
-| `W` · `R` | Toggle watched · show in Finder |
-| `Esc` | Clear search |
-
-| Player (mpv's defaults) | |
-|---|---|
-| `Space` / `p` | Pause |
-| `.` / `,` | Frame forward / back (pauses, like mpv) |
-| `[` `]` · `{` `}` · `Backspace` | Speed ×1.1 · ×2 · reset |
-| `d` | Toggle deinterlace |
-| `m` · `9` `0` | Mute · volume |
-| `v` · `j` · `c` | Captions on / off · English, original or both · style |
-| `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
-| `>` `<` / `Enter` | Next / previous in the list you started from |
-| `s` · `a` | Show / hide similar videos · play them next |
-| `Ctrl`/`⌘`+`F` | Search without leaving the video |
-| `l` · `o` | A-B loop · show position |
-| `f` · `q` / `Esc` | Fullscreen · close |
-| Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
-
-Watch history: titles you stop partway show up in **Continue watching** and
-resume where you left off. Past about 92% they're marked watched (✓).
-
-## Options
-
-- **Port**: `HOMESTUDIO_PORT` (default 8765).
-- **Auto-stop**: `"auto_quit"` in config.json (default on).
-- **Encoder**: `"video_encoder"` in
-  `~/Library/Application Support/HomeStudio/config.json` (blank = VideoToolbox if
-  available, else libx264).
-- **mpv flags** for Open in mpv: `"mpv_extra_args"` in the same file.
-- **App-style window**: set `HOMESTUDIO_APP_WINDOW=1` in the app's launcher to open
-  in a Chrome/Brave/Edge app window, or use Safari's File › Add to Dock.
-
-## Files
-
-```
-Home Studio.command  double-click to run (Terminal window = server)
-server.py            local server: scan, posters, direct/remux/transcode streams
-captions.py          captions: one-time setup, language checks, translation
-similar.py           similar videos: looks at frames, compares them
-engine/              the image model and what runs it, with their licences
-static/              the site and player (no external assets)
-macos/build-app.sh   optional: builds Home Studio.app
-macos/launcher.sh    what the app runs (opens the .command in Terminal)
+```sh
+git clone https://github.com/dsb4k8/home-reels.git
+cd home-reels
+bash linux/build-deb.sh
+sudo apt-get install ./linux/home-studio-3.7.deb
 ```
 
-Uninstall: delete the folder,
-the app and `~/Library/Application Support/HomeStudio/`.
+This also installs ffmpeg if it's missing. Then open **Home Studio** from your
+applications menu.
 
-## How it was tested
+### Mac
 
-In a Linux sandbox with headless Chrome against 22 generated videos: mp4, mov,
-webm, mkv (H.264 and HEVC), avi, flv, wmv and an interlaced tape. All 22 play,
-in direct, remux or live-transcode mode as expected. I also tested seeking far
-outside the buffer, frame stepping both ways, speed, mute, deinterlace on and
-off, shuffle with next/previous, resume, Continue watching, and hover and hero
-previews. No ffmpeg processes are left behind afterwards, and the page made
-zero outside requests.
+```sh
+brew install ffmpeg python
+git clone https://github.com/dsb4k8/home-reels.git
+cd home-reels
+bash "Home Studio.command"
+```
 
-Captions were tested the same way in Firefox, with a video that switches between
-seven languages. For the Mac engine I checked that every file downloads, matches its
-fingerprint, is signed, and finds all its libraries, but it hasn't run on a Mac.
+Next time, double-click **Home Studio.command** in Finder. If macOS says it can't be
+opened, see [the Mac guide](macos/README.md#setup).
 
-Similar videos and next / previous were tested in Chrome with 107 short real-world clips
-in 28 kinds of activity, under meaningless names. The top suggestion showed the
-same activity 63% of the time (picking at random: 3%). A mirrored, shrunken
-and converted copy was matched to its original.
+The Mac version has had much less testing than the Linux one.
 
-**This version hasn't been run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
-MSE playback, the native folder picker and the `.command`/app launchers are untested
-there. If anything misbehaves, the badge in the player and
-`HOMESTUDIO_DEBUG=1` will help pin it down.
+### Then
+
+Your browser opens Home Studio. Click **Add a folder…** and choose where your videos are.
+
+A terminal window opens too, and it stays open while Home Studio runs. To turn
+everything off, close that window, close the browser tab or press the power button.
+Nothing keeps running in the background.
+
+## The keys to know
+
+| Key | What it does |
+|---|---|
+| `Space` | Pause |
+| `.` `,` | One frame forward / back |
+| `[` `]` | Slower / faster (`Backspace` resets) |
+| `←` `→` | Back / forward 5 seconds |
+| `>` `<` | Next / previous video |
+| `m` · `d` | Mute · deinterlace |
+| `v` | Captions |
+| `s` | Show or hide similar videos |
+| `f` | Fullscreen |
+
+Press `?` in the library for the rest.
+
+## Privacy
+
+- **Only your computer can reach it.** It listens on `127.0.0.1`, not on your network,
+  and it blocks requests from other websites.
+- **It makes one kind of outside request, and only if you ask.** The first time you use
+  captions, it offers to download the speech model (0.9 GB). After that, captions work
+  offline.
+- **Your videos are never changed, copied or uploaded.** It saves small posters, your
+  folder list, your watch history, any captions you make and a few numbers for finding
+  similar videos. All of that stays in one folder you can delete.
+
+The [Mac guide](macos/README.md#privacy-and-security) explains the protections in detail.
+
+## Good to know
+
+- Captions are made by a machine, so expect mistakes, especially with names, singing and
+  people talking over each other. Translation is into English only.
+- Similar videos need macOS 13.4 or later, or 64-bit Intel or AMD Linux. Everything else
+  works without them.
+- Older formats such as avi and wmv use some processor time while they play.
+
+## More
+
+- Full guides: [Mac](macos/README.md) · [Linux](linux/README.md)
+- [How the history of this repository was made](HISTORY.md)
+
+Home Studio itself is plain Python and JavaScript, with no packages to install for the
+basics. It relies on [ffmpeg](https://ffmpeg.org) for video, OpenAI's
+[CLIP](https://github.com/openai/CLIP) and [ONNX Runtime](https://onnxruntime.ai) for
+similar videos, and [Whisper](https://github.com/openai/whisper) through
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for captions. Licences for the
+bundled parts are in [engine/](engine).
