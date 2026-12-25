@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Home Studio
+Name=Home Reels
 Comment=Browse and play your own video folders, privately on this computer
-Exec=/usr/bin/home-studio
-Icon=home-studio
+Exec=/usr/bin/home-reels
+Icon=home-reels
 Terminal=true
 Categories=AudioVideo;Video;Player;
 Keywords=video;movies;player;library;local;

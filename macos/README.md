@@ -1,4 +1,4 @@
-# Home Studio on a Mac
+# Home Reels on a Mac
 
 The full guide for the Mac. For Linux, see [linux/README.md](../linux/README.md).
 
@@ -26,7 +26,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
   added (a symlink pointing elsewhere is skipped). Static files are confined to `static/`.
 - Your videos are never copied or modified. The only things stored are one small
   poster per title (about 10 to 40 KB), the folder list and your watch history, all in
-  `~/Library/Application Support/HomeStudio/`. Hover previews are streamed, not saved.
+  `~/Library/Application Support/HomeReels/`. Hover previews are streamed, not saved.
 - Python standard library only (captions add their own engine), and no third-party JavaScript. Programs already
   running as you on this Mac can reach 127.0.0.1 like any local app, but they could
   read your files directly anyway.
@@ -48,21 +48,21 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-studio-3.7 && xattr -dr com.apple.quarantine . && bash "Home Studio.command"
+   cd ~/Downloads/home-reels-3.8 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
-   After that you can just **double-click `Home Studio.command`** in Finder. A
+   After that you can just **double-click `Home Reels.command`** in Finder. A
    Terminal window opens (that window *is* the server; close it to stop) and your
    browser opens the site.
 
    Why: macOS blocks scripts downloaded from the internet, and on recent versions
    right-click › Open no longer gets around it. Instead of the command above you can
    also go to System Settings › Privacy & Security and click **Open Anyway**. Running
-   it as `bash "Home Studio.command"` from Terminal always works, even without
+   it as `bash "Home Reels.command"` from Terminal always works, even without
    clearing the flag.
 
    Want a Dock icon? Run `bash macos/build-app.sh` from the unzipped folder: it
-   makes **Home Studio.app** in `~/Applications`, which simply opens that same
+   makes **Home Reels.app** in `~/Applications`, which simply opens that same
    Terminal window. Nothing ever runs hidden in the background.
 
 3. Click **Add a folder…** and pick e.g. your `Home Videos` folder. Add as many
@@ -71,19 +71,26 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 macOS may ask once whether Python can access a folder (Desktop, Documents,
 Downloads or an external drive). Say yes; that's the server reading your videos.
 
+### Coming from Home Studio
+
+This app was called Home Studio up to version 3.7. Turn it off, then start **Home
+Reels.command** from the new folder. The first start keeps your folders, watch history and
+caption download. After that you can delete the old folder, and `Home Studio.app` if you
+made one.
+
 ## Turning it off
 
-Home Studio only runs while its Terminal window is open, and any of these stops
+Home Reels only runs while its Terminal window is open, and any of these stops
 it completely, including every ffmpeg it started:
 
-- the **power button** (top right of the site), or Library › Turn off Home Studio
+- the **power button** (top right of the site), or Library › Turn off Home Reels
 - **closing the browser tab**: it stops by itself about a minute later
   (also if the browser quits or crashes, within ~3 minutes)
 - **Ctrl+C** in its Terminal window, or **closing that window**
 
 To check nothing is left: `lsof -nP -iTCP:8765 -sTCP:LISTEN` prints nothing.
 Don't want the auto-stop? Set `"auto_quit": false` in
-`~/Library/Application Support/HomeStudio/config.json`.
+`~/Library/Application Support/HomeReels/config.json`.
 
 ## Captions and translation
 
@@ -99,14 +106,14 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
   disk afterwards): the Whisper speech model from GitHub, and its engine
   (sherpa-onnx and numpy) from PyPI. Nothing is fetched until you click Download, and
   each file is checked against a fixed fingerprint. It carries on if it's cut off.
-  Nothing is added to your Mac's own Python; it all stays in Home Studio's data folder.
+  Nothing is added to your Mac's own Python; it all stays in Home Reels's data folder.
 - **Offline after that.** Listening and translating happen on this Mac.
 - **Language is detected again for every stretch of speech**, not once per video,
   so an English "Okay!" before a Spanish video, or a video that keeps switching,
   comes out right. Speech is translated to English only; that's what the model can do.
 - Captions are made a few minutes ahead while you watch, starting where you are, and
   kept so a title is instant next time. Delete `captions/titles/` in
-  `~/Library/Application Support/HomeStudio/` to forget them, or the whole
+  `~/Library/Application Support/HomeReels/` to forget them, or the whole
   `captions/` folder to remove the model too.
 - The speech engine is a separate low-priority process, only running while captions
   need it. It uses up to 4 cores and about 1.2 GB of memory. If the Mac can't
@@ -132,12 +139,12 @@ from the library.
   are described by an image model (CLIP) and compared scene by scene, so what's in
   them counts: the place, the activity, the kind of shot. Titles, folders and sound
   aren't used.
-- **Nothing is downloaded.** The model comes with Home Studio, in `engine/`.
+- **Nothing is downloaded.** The model comes with Home Reels, in `engine/`.
 - **Each video is looked at once**, about a second or two each, at low priority while
-  Home Studio is open. The one you're watching goes first. It stops when it's done
-  or when you turn Home Studio off, and carries on from there next time.
+  Home Reels is open. The one you're watching goes first. It stops when it's done
+  or when you turn Home Reels off, and carries on from there next time.
 - It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
-  `~/Library/Application Support/HomeStudio/`. Delete it to start over, or set `"similar": false` in
+  `~/Library/Application Support/HomeReels/`. Delete it to start over, or set `"similar": false` in
   `config.json` there to turn it off.
 - Needs macOS 13.4 or later. On an older one everything else still works.
 
@@ -206,34 +213,33 @@ resume where you left off. Past about 92% they're marked watched (✓).
 
 ## Options
 
-- **Port**: `HOMESTUDIO_PORT` (default 8765).
+- **Port**: `HOMEREELS_PORT` (default 8765).
 - **Auto-stop**: `"auto_quit"` in config.json (default on).
 - **Encoder**: `"video_encoder"` in
-  `~/Library/Application Support/HomeStudio/config.json` (blank = VideoToolbox if
+  `~/Library/Application Support/HomeReels/config.json` (blank = VideoToolbox if
   available, else libx264).
 - **mpv flags** for Open in mpv: `"mpv_extra_args"` in the same file.
-- **App-style window**: set `HOMESTUDIO_APP_WINDOW=1` in the app's launcher to open
-  in a Chrome/Brave/Edge app window, or use Safari's File › Add to Dock.
+- **App-style window**: in Safari, use File › Add to Dock.
 
 ## Files
 
 ```
-Home Studio.command  double-click to run (Terminal window = server)
+Home Reels.command  double-click to run (Terminal window = server)
 server.py            local server: scan, posters, direct/remux/transcode streams
 captions.py          captions: one-time setup, language checks, translation
 similar.py           similar videos: looks at frames, compares them
 engine/              the image model and what runs it, with their licences
 static/              the site and player (no external assets)
-macos/build-app.sh   optional: builds Home Studio.app
+macos/build-app.sh   optional: builds Home Reels.app
 macos/launcher.sh    what the app runs (opens the .command in Terminal)
 ```
 
 Uninstall: delete the folder,
-the app and `~/Library/Application Support/HomeStudio/`.
+the app and `~/Library/Application Support/HomeReels/`.
 
 ## How it was tested
 
-Version 3.7 has been tested on a real Mac. The checks below were automated.
+Version 3.7, before the rename, has been tested on a real Mac. The checks below were automated.
 
 In a Linux sandbox with headless Chrome against 22 generated videos: mp4, mov,
 webm, mkv (H.264 and HEVC), avi, flv, wmv and an interlaced tape. All 22 play,
@@ -253,4 +259,4 @@ same activity 63% of the time (picking at random: 3%). A mirrored, shrunken
 and converted copy was matched to its original.
 
 None of the automated checks ran in Safari. If anything misbehaves, the badge in the player and
-`HOMESTUDIO_DEBUG=1` will help pin it down.
+`HOMEREELS_DEBUG=1` will help pin it down.

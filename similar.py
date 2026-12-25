@@ -1,4 +1,4 @@
-"""Home Studio similar videos: finds videos that look alike, on this computer.
+"""Home Reels similar videos: finds videos that look alike, on this computer.
 
 * `Similar` runs inside the server. While the site is open it takes a dozen
   still frames from each video, once, and has them described by an image model
@@ -292,7 +292,7 @@ class Model:
         self.api = ctypes.cast(self.lib.OrtGetApiBase().contents.get(16), ctypes.POINTER(ctypes.c_void_p))
         P = ctypes.c_void_p
         env, opts, self.session, self.mem = P(), P(), P(), P()
-        self.call(self.ENV, ctypes.c_int(3), ctypes.c_char_p(b"homestudio"), ctypes.byref(env))
+        self.call(self.ENV, ctypes.c_int(3), ctypes.c_char_p(b"homereels"), ctypes.byref(env))
         self.call(self.OPTIONS, ctypes.byref(opts))
         self.call(self.THREADS, opts, ctypes.c_int(threads))
         self.call(self.OPTIMIZE, opts, ctypes.c_int(99))

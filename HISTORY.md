@@ -1,5 +1,8 @@
 # How this history was made
 
+The app was called **Home Studio** up to version 3.7, so that's the name in the older
+commits. It has been **Home Reels** since 3.8.
+
 The project was built from 21 to 23 December 2026 without version control. The
 commits up to `v3.7` were put together afterwards, on 23 December 2026, and carry
 the time each version was originally packaged.

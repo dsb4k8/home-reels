@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Home Studio: a private, local, Netflix-style player for your video folders.
+"""Home Reels: a private, local, Netflix-style player for your video folders.
 
 Standard library only. Listens on 127.0.0.1 and makes no outside requests, except
 the one-time caption download in captions.py when you click it.
@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from captions import TEXT_SUBS, Captions
 from similar import Similar
 
-APP_NAME = "Home Studio"
+APP_NAME = "Home Reels"
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", ".mpg", ".mpeg", ".ts",
               ".m2ts", ".mts", ".3gp", ".ogv", ".vob", ".dv"}
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -48,10 +48,25 @@ INTERLACED = {"tt", "bb", "tb", "bt"}
 AAC = "mp4a.40.2"
 
 
-def default_data_dir() -> Path:
+def data_dirs() -> tuple:
+    """Where the library, watch history and posters live now, and where they were
+    when this was called Home Studio (up to 3.7)."""
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "HomeStudio"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "homestudio"
+        base = Path.home() / "Library" / "Application Support"
+        return base / "HomeReels", base / "HomeStudio"
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "home-reels", base / "homestudio"
+
+
+def default_data_dir() -> Path:
+    new, old = data_dirs()
+    if old.is_dir() and not new.exists():
+        try:
+            old.rename(new)
+        except OSError:
+            return old  # keep using it where it is rather than start empty
+        print(f"{APP_NAME}: kept your folders and watch history from Home Studio.", flush=True)
+    return new
 
 
 def find_tool(name: str, configured: str = "") -> str:
@@ -538,7 +553,7 @@ class Player:
     def __init__(self, store: Store):
         self.store = store
         run_dir = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-        self.sock_path = str(Path(run_dir) / f"homestudio-mpv-{os.getuid()}.sock")
+        self.sock_path = str(Path(run_dir) / f"homereels-mpv-{os.getuid()}.sock")
 
     @property
     def mpv(self):
@@ -618,7 +633,7 @@ def reveal(path: str):
 
 # ---------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "HomeStudio/2.0"
+    server_version = "HomeReels/2.0"
     protocol_version = "HTTP/1.1"
     store: Store = None
     media: Media = None
@@ -634,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
     bye_at: float = 0.0              # when the last tab said goodbye
 
     def log_message(self, fmt, *args):
-        if os.environ.get("HOMESTUDIO_DEBUG"):
+        if os.environ.get("HOMEREELS_DEBUG"):
             super().log_message(fmt, *args)
 
     # Only answer requests addressed to this machine by name, which blocks
@@ -645,7 +660,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @property
     def cookie_name(self):
-        return f"homestudio_{self.port}"
+        return f"homereels_{self.port}"
 
     def _token_ok(self) -> bool:
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -661,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _deny(self):
         self.close_connection = True
-        self._send(403, b"Forbidden. Open Home Studio at http://127.0.0.1:%d/ in your browser." % self.port,
+        self._send(403, b"Forbidden. Open Home Reels at http://127.0.0.1:%d/ in your browser." % self.port,
                    "text/plain; charset=utf-8")
 
     def _origin_ok(self) -> bool:
@@ -969,32 +984,36 @@ def open_url(url: str):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Home Studio local video library")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("HOMESTUDIO_PORT", DEFAULT_PORT)))
-    ap.add_argument("--data-dir", default=os.environ.get("HOMESTUDIO_DATA", str(default_data_dir())))
+    ap = argparse.ArgumentParser(description="Home Reels local video library")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("HOMEREELS_PORT", DEFAULT_PORT)))
+    ap.add_argument("--data-dir", default=os.environ.get("HOMEREELS_DATA"))
     ap.add_argument("--add-folder", action="append", default=[], help="add a library folder and exit")
     ap.add_argument("--open", action="store_true", help="open the site in your browser once running")
     args = ap.parse_args()
 
-    store = Store(Path(args.data_dir))
+    url = f"http://127.0.0.1:{args.port}/"
+    if not args.add_folder:
+        # Take the port before touching any data, so a copy that's still running
+        # (Home Studio included) never has its data folder moved away.
+        try:
+            httpd = Server(("127.0.0.1", args.port), Handler)
+        except OSError:
+            print(f"{APP_NAME}: already running at {url}", flush=True)
+            if args.open:
+                open_url(url)
+            return
+        httpd.daemon_threads = True
+
+    store = Store(Path(args.data_dir) if args.data_dir else default_data_dir())
     for f in args.add_folder:
         print("added", store.add_folder(f))
     if args.add_folder:
         return
 
-    url = f"http://127.0.0.1:{args.port}/"
     media = Media(store)
     Handler.captions = Captions(store, media)
     Handler.similar = Similar(store, media)
     Handler.store, Handler.media, Handler.player, Handler.port = store, media, Player(store), args.port
-    try:
-        httpd = Server(("127.0.0.1", args.port), Handler)
-    except OSError:
-        print(f"{APP_NAME}: already running at {url}", flush=True)
-        if args.open:
-            open_url(url)
-        return
-    httpd.daemon_threads = True
     store.scan()
     print(f"{APP_NAME}: {len(store.videos)} videos in {len(store.config['folders'])} folder(s)")
     print(f"{APP_NAME}: {url}  (Ctrl+C to stop)", flush=True)
@@ -1016,8 +1035,8 @@ def main():
         signal.signal(sig, on_signal)
 
     auto_quit = store.config.get("auto_quit", True)
-    grace = float(os.environ.get("HOMESTUDIO_BYE_GRACE", 60))
-    idle = float(os.environ.get("HOMESTUDIO_IDLE_QUIT", 180))
+    grace = float(os.environ.get("HOMEREELS_BYE_GRACE", 60))
+    idle = float(os.environ.get("HOMEREELS_IDLE_QUIT", 180))
 
     parent = os.getppid()
 
@@ -1031,7 +1050,7 @@ def main():
         threading.Thread(target=orphan_check, daemon=True).start()
 
     def watchdog():
-        # Stop by itself once no Home Studio tab is open: a minute after the last
+        # Stop by itself once no Home Reels tab is open: a minute after the last
         # tab closes, or a few minutes after the page stops checking in.
         while auto_quit:
             time.sleep(2)

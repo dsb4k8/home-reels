@@ -1,24 +1,30 @@
-# Home Studio on Linux Mint
+# Home Reels on Linux Mint
 
 The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-studio-3.7.deb**: build it from this repository with
+1. Get **home-reels-3.8.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-studio-3.7.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.8.deb`. Use this if
 Mint's installer window stops with an error.
+
+### Coming from Home Studio
+
+This app was called Home Studio up to version 3.7. Turn it off, then install as above:
+the new package takes the old one's place, and the first start keeps your folders, watch
+history and caption download. If you had an icon on your desktop or panel, add it again.
 
 ## Start it
 
-Open the Mint menu, type **Home Studio**, press Enter. A terminal window opens
+Open the Mint menu, type **Home Reels**, press Enter. A terminal window opens
 (that window *is* the server) and the site opens in your default browser.
 
-For a double-click icon, right-click Home Studio in the menu and choose
+For a double-click icon, right-click Home Reels in the menu and choose
 **Add to desktop** (or **Add to panel**).
 
 The first time, click **Add a folder…** and choose your video folder. Add as many
@@ -43,7 +49,7 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
   so an English "Okay!" before a Spanish video, or a video that keeps switching,
   comes out right. Speech is translated to English only; that's what the model can do.
 - Captions are made a few minutes ahead while you watch, starting where you are, and
-  kept so a title is instant next time. Delete `~/.local/share/homestudio/captions/titles/`
+  kept so a title is instant next time. Delete `~/.local/share/home-reels/captions/titles/`
   to forget them, or the whole `captions/` folder to remove the model too.
 - The speech engine is a separate low-priority process, only running while captions
   need it. It uses up to 4 cores and about 1 GB of memory. If your computer
@@ -68,12 +74,12 @@ from the library.
   are described by an image model (CLIP) and compared scene by scene, so what's in
   them counts: the place, the activity, the kind of shot. Titles, folders and sound
   aren't used.
-- **Nothing is downloaded.** The model comes with Home Studio, in `engine/`.
+- **Nothing is downloaded.** The model comes with Home Reels, in `engine/`.
 - **Each video is looked at once**, about a second or two each, at low priority while
-  Home Studio is open. The one you're watching goes first. It stops when it's done
-  or when you turn Home Studio off, and carries on from there next time.
+  Home Reels is open. The one you're watching goes first. It stops when it's done
+  or when you turn Home Reels off, and carries on from there next time.
 - It keeps about 8 KB of numbers per video, and no pictures, in `similar.jsonl` in
-  `~/.local/share/homestudio/`. Delete it to start over, or set `"similar": false` in
+  `~/.local/share/home-reels/`. Delete it to start over, or set `"similar": false` in
   `config.json` there to turn it off.
 
 ## Search while watching
@@ -108,14 +114,14 @@ To check: `ss -ltn | grep 8765` prints nothing.
 Same as the Mac version: it listens on 127.0.0.1 only, makes no outside requests
 (except the caption download, if you click it), other websites can't use it, and your videos are never changed. The package only
 copies files. It has no install scripts and adds no service. Everything it runs is
-readable in `/usr/share/home-studio/`.
+readable in `/usr/share/home-reels/`.
 
 The folder list, small posters and watch history are in
-`~/.local/share/homestudio/`, readable only by you.
+`~/.local/share/home-reels/`, readable only by you.
 
 ## Uninstall
 
-`sudo apt remove home-studio`, then delete `~/.local/share/homestudio/` if you
+`sudo apt remove home-reels`, then delete `~/.local/share/home-reels/` if you
 want the history and posters gone too.
 
 ## Notes
@@ -140,4 +146,4 @@ flv and an interlaced tape in Firefox with the mpv keys. Closing the terminal
 window, Ctrl+C and closing the tab each stopped the server and every ffmpeg.
 The server also ran on Python 3.8 and 3.10, the versions in Mint 20 and 21.
 
-Version 3.7 also runs on a real Linux Mint machine.
+Version 3.7, before the rename, also runs on a real Linux Mint machine.

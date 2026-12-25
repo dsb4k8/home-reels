@@ -1,4 +1,4 @@
-"""Home Studio captions: speech recognition and translation to English, on this computer.
+"""Home Reels captions: speech recognition and translation to English, on this computer.
 
 Two halves live here:
 

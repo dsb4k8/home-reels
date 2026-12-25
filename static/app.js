@@ -1,5 +1,5 @@
 "use strict";
-// Home Studio front end. No frameworks, no network beyond 127.0.0.1.
+// Home Reels front end. No frameworks, no network beyond 127.0.0.1.
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
@@ -57,7 +57,7 @@ async function api(path, body) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
   const r = await fetch(path, opts);
   if (r.status === 403 && !sessionStorage.getItem("hs-reloaded")) {
-    // Home Studio was restarted, so this page's key is stale: reload once to get a new one.
+    // Home Reels was restarted, so this page's key is stale: reload once to get a new one.
     sessionStorage.setItem("hs-reloaded", "1");
     location.reload();
     await new Promise(() => {});
@@ -210,7 +210,7 @@ function renderEmpty() {
   main.append(el("div", { class: "empty" },
     el("div", { class: "big-icon" }, svg(ICON_FOLDER)),
     el("h1", { text: "Add your video folders" }),
-    el("p", { text: "Point Home Studio at one or more folders, like your Home Videos folder. Everything stays on this computer: nothing is uploaded and nothing leaves 127.0.0.1." }),
+    el("p", { text: "Point Home Reels at one or more folders, like your Home Videos folder. Everything stays on this computer: nothing is uploaded and nothing leaves 127.0.0.1." }),
     el("button", { class: "btn primary big", onclick: () => openLibrary() }, "Add a folder…")));
 }
 
@@ -357,7 +357,7 @@ async function turnOff() {
   previewer.stop(); heroPreview.stop(); player.close();
   if ($("#libraryDlg").open) $("#libraryDlg").close();
   await api("/api/quit", {}).catch(() => {});
-  showStopped("Home Studio is off", "The server has stopped and nothing is running. Open Home Studio again whenever you want it back.");
+  showStopped("Home Reels is off", "The server has stopped and nothing is running. Open Home Reels again whenever you want it back.");
 }
 function showStopped(title, text) {
   stopped = true;
@@ -370,7 +370,7 @@ $("#quit").addEventListener("click", turnOff);
 $("#powerBtn").addEventListener("click", turnOff);
 
 // Let the server know this tab is open, and when it closes, so it can stop by
-// itself about a minute after the last Home Studio tab is gone.
+// itself about a minute after the last Home Reels tab is gone.
 let missed = 0;
 setInterval(async () => {
   if (stopped) return;
@@ -379,7 +379,7 @@ setInterval(async () => {
     if (r.status === 403) { location.reload(); return; } // restarted: pick up the new key
     missed = r.ok ? 0 : missed + 1;
   } catch (_) { missed++; }
-  if (missed >= 2) showStopped("Home Studio has stopped", "It stops by itself when no tab is open, or when you turn it off. Open Home Studio again to start it.");
+  if (missed >= 2) showStopped("Home Reels has stopped", "It stops by itself when no tab is open, or when you turn it off. Open Home Reels again to start it.");
 }, 30000);
 window.addEventListener("pagehide", () => {
   if (!stopped) navigator.sendBeacon("/api/bye", new Blob(["{}"], { type: "application/json" }));
@@ -413,7 +413,7 @@ async function load() {
   const params = new URLSearchParams(location.search);
   if (params.get("q")) q.value = params.get("q");
   let d;
-  try { d = await load(); } catch (e) { toast("Can't reach the Home Studio server", true); return; }
+  try { d = await load(); } catch (e) { toast("Can't reach the Home Reels server", true); return; }
   if (location.hash === "#library") openLibrary();
   else if (location.hash === "#keys") $("#keysDlg").showModal();
   // Durations are filled in by the server in the background; patch them in

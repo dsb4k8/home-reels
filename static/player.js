@@ -1,5 +1,5 @@
 "use strict";
-// Home Studio playback: an in-page player with mpv's keys, and hover previews.
+// Home Reels playback: an in-page player with mpv's keys, and hover previews.
 // Files the browser can read are played as they are. Anything else is streamed
 // from the local server (repackaged or transcoded by ffmpeg) through Media
 // Source Extensions, placed on the real timeline so seeking works normally.

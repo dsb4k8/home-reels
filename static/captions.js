@@ -1,5 +1,5 @@
 "use strict";
-// Home Studio captions: the CC button, its two small companions (style and
+// Home Reels captions: the CC button, its two small companions (style and
 // text), and the caption line itself. The words come from the local server.
 
 const CC_STYLES = [
@@ -123,7 +123,7 @@ class Captions {
     } else if (d.state === "unpacking") text = "Unpacking the speech model. This takes a minute or two.";
     else if (d.state === "failed") { text = `Setup didn't finish: ${d.setup.error}`; action = "Try again"; }
     else if (d.state === "unsupported") text = "Speech captions aren't available on this computer yet. Videos with their own subtitles still show them.";
-    else if (d.state === "broken") text = "The speech engine stopped working. Turn Home Studio off and on to try again. Details are in captions/worker.log in its data folder.";
+    else if (d.state === "broken") text = "The speech engine stopped working. Turn Home Reels off and on to try again. Details are in captions/worker.log in its data folder.";
     else if (d.state === "silent" && this.told !== "silent") { this.told = "silent"; this.p.osd("No sound in this video to caption"); }
     this.box.hidden = !text || this.dismissed;
     this.asking = !this.box.hidden && !!action; // keeps the controls on screen

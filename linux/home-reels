@@ -1,0 +1,12 @@
+#!/bin/bash
+# Starts Home Reels and opens it in your browser. The terminal window this runs
+# in is the server: close it (or press Ctrl+C) and everything stops.
+APP="${HOMEREELS_APP:-/usr/share/home-reels}"
+printf '\e]0;Home Reels\a'
+/usr/bin/python3 "$APP/server.py" --open "$@"
+code=$?
+if [ "$code" -ne 0 ] && [ -t 0 ]; then
+  echo
+  read -r -p "Home Reels stopped with an error (above). Press Enter to close." _
+fi
+exit "$code"

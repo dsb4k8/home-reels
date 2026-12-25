@@ -1,4 +1,4 @@
-# Home Studio
+# Home Reels
 
 A private, Netflix-style home for the videos already on your computer. Browse your
 folders as rows of posters, type a few letters to find the one on the tip of your
@@ -34,10 +34,10 @@ because the image model behind similar videos is included.
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-studio-3.7.deb
+sudo apt-get install ./linux/home-reels-3.8.deb
 ```
 
-This also installs ffmpeg if it's missing. Then open **Home Studio** from your
+This also installs ffmpeg if it's missing. Then open **Home Reels** from your
 applications menu.
 
 ### Mac
@@ -46,10 +46,10 @@ applications menu.
 brew install ffmpeg python
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
-bash "Home Studio.command"
+bash "Home Reels.command"
 ```
 
-Next time, double-click **Home Studio.command** in Finder. If macOS says it can't be
+Next time, double-click **Home Reels.command** in Finder. If macOS says it can't be
 opened, see [the Mac guide](macos/README.md#setup).
 
 ### Windows
@@ -58,9 +58,9 @@ Windows hasn't been tested, and there's no Windows installer.
 
 ### Then
 
-Your browser opens Home Studio. Click **Add a folder…** and choose where your videos are.
+Your browser opens Home Reels. Click **Add a folder…** and choose where your videos are.
 
-A terminal window opens too, and it stays open while Home Studio runs. To turn
+A terminal window opens too, and it stays open while Home Reels runs. To turn
 everything off, close that window, close the browser tab or press the power button.
 Nothing keeps running in the background.
 
@@ -106,9 +106,13 @@ The [Mac guide](macos/README.md#privacy-and-security) explains the protections i
 - Full guides: [Mac](macos/README.md) · [Linux](linux/README.md)
 - [How the history of this repository was made](HISTORY.md)
 
-Home Studio itself is plain Python and JavaScript, with no packages to install for the
+Home Reels itself is plain Python and JavaScript, with no packages to install for the
 basics. It relies on [ffmpeg](https://ffmpeg.org) for video, OpenAI's
 [CLIP](https://github.com/openai/CLIP) and [ONNX Runtime](https://onnxruntime.ai) for
 similar videos, and [Whisper](https://github.com/openai/whisper) through
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for captions. Licences for the
-bundled parts are in [engine/](engine).
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for captions.
+
+## License
+
+[MIT](LICENSE). The bundled model and libraries in [engine/](engine) keep their own
+licences, which are in that folder.
