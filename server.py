@@ -54,7 +54,7 @@ def data_dirs() -> tuple:
     if sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support"
         return base / "HomeReels", base / "HomeStudio"
-    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     return base / "home-reels", base / "homestudio"
 
 
