@@ -52,7 +52,9 @@ bash "Home Studio.command"
 Next time, double-click **Home Studio.command** in Finder. If macOS says it can't be
 opened, see [the Mac guide](macos/README.md#setup).
 
-The Mac version has had much less testing than the Linux one.
+### Windows
+
+Windows hasn't been tested, and there's no Windows installer.
 
 ### Then
 

@@ -233,6 +233,8 @@ the app and `~/Library/Application Support/HomeStudio/`.
 
 ## How it was tested
 
+Version 3.7 has been tested on a real Mac. The checks below were automated.
+
 In a Linux sandbox with headless Chrome against 22 generated videos: mp4, mov,
 webm, mkv (H.264 and HEVC), avi, flv, wmv and an interlaced tape. All 22 play,
 in direct, remux or live-transcode mode as expected. I also tested seeking far
@@ -243,14 +245,12 @@ zero outside requests.
 
 Captions were tested the same way in Firefox, with a video that switches between
 seven languages. For the Mac engine I checked that every file downloads, matches its
-fingerprint, is signed, and finds all its libraries, but it hasn't run on a Mac.
+fingerprint, is signed, and finds all its libraries.
 
 Similar videos and next / previous were tested in Chrome with 107 short real-world clips
 in 28 kinds of activity, under meaningless names. The top suggestion showed the
 same activity 63% of the time (picking at random: 3%). A mirrored, shrunken
 and converted copy was matched to its original.
 
-**This version hasn't been run on a real Mac or in Safari.** The VideoToolbox encoder, Safari's
-MSE playback, the native folder picker and the `.command`/app launchers are untested
-there. If anything misbehaves, the badge in the player and
+None of the automated checks ran in Safari. If anything misbehaves, the badge in the player and
 `HOMESTUDIO_DEBUG=1` will help pin it down.
