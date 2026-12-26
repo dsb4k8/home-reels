@@ -175,7 +175,7 @@ const SPEED_STEP = 1.1;
 
 class PlayerUI {
   constructor(api) {
-    this.api = api; // { videoById(id), onClose(), onProgress() }
+    this.api = api; // { videoById(id), onOpen(id), onMove(id), onLeave(), onClose(), onProgress() }
     this.root = document.getElementById("player");
     this.v = this.root.querySelector("video");
     this.engine = new Engine(this.v, "player");
@@ -199,17 +199,41 @@ class PlayerUI {
 
   async play(ids, index = 0, { resume = true } = {}) {
     this.queue = ids; this.index = index; this.detour = null; this.guest = false;
+    this.reveal();
+    await this.loadCurrent(resume);
+  }
+  reveal() {
     if (!this.open) {
       this.root.hidden = false;
       document.body.classList.add("playing");
       if (this.root.requestFullscreen && localStorage.getItem("hs-fullscreen") === "1") this.root.requestFullscreen().catch(() => {});
     }
-    await this.loadCurrent(resume);
+  }
+
+  // Everything needed to come back to this video as it is now.
+  snapshot() {
+    const here = this.info && this.info.id === this.id && this.v.readyState > 0;
+    return {
+      queue: [...this.queue], index: this.index, detour: this.detour, guest: this.guest,
+      t: this.switching ? this.switching.t : here ? this.v.currentTime : null,
+      similar: this.similar.snapshot(),
+    };
+  }
+  restore(s) {
+    this.search.hide();
+    this.queue = [...s.queue]; this.index = s.index; this.detour = s.detour; this.guest = s.guest;
+    this.reveal();
+    this.loadCurrent(true, s.t);
+    this.similar.restore(s.similar);
   }
 
   // A pick from the sidebar slots in right after this one, so "previous" comes
   // back here and "next" carries on through the list.
   playNow(id) {
+    if (id !== this.id) this.api.onOpen(id);
+    this.slotIn(id);
+  }
+  slotIn(id) {
     if (this.detour) { this.index = this.queue.indexOf(id, 1); this.loadCurrent(); return; }
     this.queue = [...this.queue];
     this.guest = false;
@@ -220,8 +244,9 @@ class PlayerUI {
   // A pick from the search. While the similar list is playing, one that isn't in it
   // goes back to the normal list first.
   playFound(id) {
+    this.api.onOpen(id);
     if (this.detour && !this.queue.includes(id, 1)) this.similar.setAuto(false);
-    this.playNow(id);
+    this.slotIn(id);
   }
 
   // Play the similar list after this video, instead of what was coming.
@@ -260,6 +285,7 @@ class PlayerUI {
   async loadCurrent(resume = true, start = null) {
     const id = this.id;
     this.saveProgress(true);
+    this.api.onMove(id);
     let info;
     const v = this.api.videoById(id) || {};
     this.$(".p-title").textContent = v.name || "";
@@ -272,7 +298,8 @@ class PlayerUI {
     this.loopA = this.loopB = null;
     this.cc.load(null);
     let t = start ?? 0;
-    if (start == null && resume && info.pos > 15 && info.pos < info.duration * 0.95) t = info.pos;
+    const pos = v.pos ?? info.pos; // info is from the first time it was opened
+    if (start == null && resume && pos > 15 && pos < info.duration * 0.95) t = pos;
     await this.engine.load(info, { start: t, deint: this.deint });
     this.v.playbackRate = this.speed;
     this.v.play().catch(() => {});
@@ -284,8 +311,10 @@ class PlayerUI {
     this.poke();
   }
 
-  close() {
+  // arrived: the browser's Back button already took us to the library
+  close(arrived = false) {
     if (!this.open) return;
+    if (!arrived) this.api.onLeave();
     this.saveProgress(true);
     this.search.hide();
     this.cc.load(null);
@@ -487,6 +516,7 @@ class PlayerUI {
       ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
       l: () => this.abLoop(),
       o: () => this.osd(`${fmtTime(this.v.currentTime)} / ${fmtTime(this.duration)}  (${Math.round((this.v.currentTime / (this.duration || 1)) * 100)}%)`),
+      b: () => this.api.back(), B: () => this.api.back(),
       q: () => this.close(), Q: () => this.close(),
       Escape: () => { if (document.fullscreenElement) document.exitFullscreen(); else this.close(); },
     };

@@ -192,6 +192,10 @@ body.playing { overflow: hidden; }
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
 .p-top { z-index: 3; top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
 .p-head { min-width: 0; }
+.p-top .p-back { flex: 0 1 auto; min-width: 88px; max-width: 280px; }
+.p-back[hidden] { display: none; }
+.p-back svg { flex: none; }
+.p-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-sub { color: #bbb; font-size: 13px; }
 .p-badges { margin-left: auto; color: var(--accent-2); font-size: 13px; font-weight: 600; white-space: nowrap; }

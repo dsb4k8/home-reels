@@ -70,6 +70,19 @@ class SimilarBar {
     }
   }
 
+  // For coming back to a video: the same list, at the same spot.
+  snapshot() {
+    return { auto: this.auto, ids: [...this.list.children].map((c) => c.dataset.id), scroll: this.list.scrollTop };
+  }
+  restore(s) {
+    this.auto = s.auto;
+    this.autoBtn.setAttribute("aria-checked", s.auto);
+    if (this.p.detour) { this.quiet(); this.note.textContent = ""; }
+    if (s.ids.length) this.fill(s.ids);
+    this.mark();
+    this.list.scrollTop = s.scroll;
+  }
+
   load(id) {
     if (id && this.p.detour) { this.id = id; this.mark(); return; }
     if (!id) { this.auto = false; this.autoBtn.setAttribute("aria-checked", "false"); }
@@ -104,10 +117,14 @@ class SimilarBar {
     }[d.state] || "";
     const key = d.ids.join();
     if (d.state !== "ready" || key === this.shown || (this.shown && this.list.matches(":hover"))) return; // don't move things under the mouse
-    this.shown = key;
-    this.preview.stop();
-    this.list.replaceChildren(...d.ids.map((id) => this.p.api.videoById(id)).filter(Boolean).map((v) => this.item(v)));
+    this.fill(d.ids);
     if (this.auto && this.list.children.length) this.begin();
+  }
+
+  fill(ids) {
+    this.shown = ids.join();
+    this.preview.stop();
+    this.list.replaceChildren(...ids.map((id) => this.p.api.videoById(id)).filter(Boolean).map((v) => this.item(v)));
   }
 
   item(v) {

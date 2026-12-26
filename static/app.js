@@ -11,7 +11,7 @@ const state = {
   folders: [], videos: [], byId: new Map(), mpv: true, ffmpeg: true, scanning: false,
   shown: [],          // videos currently on screen, in order (what Shuffle / Enter use)
   gridLimit: GRID_PAGE,
-  heroId: null,
+  heroId: null, dice: new Map(),
 };
 
 // ---------------------------------------------------------------- helpers
@@ -180,7 +180,9 @@ function render() {
   const names = [...groups.keys()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
   for (const g of names) addRow(row(g, groups.get(g), ts, () => setQuery(g)));
 
-  const rediscover = [...vids].sort(() => Math.random() - 0.5);
+  // Shuffled once per visit, so the row is still the same when you come back to it.
+  for (const v of vids) if (!state.dice.has(v.id)) state.dice.set(v.id, Math.random());
+  const rediscover = [...vids].sort((a, b) => state.dice.get(a.id) - state.dice.get(b.id));
   addRow(row("Rediscover", rediscover, ts));
 }
 
@@ -220,6 +222,7 @@ function play(ids, shuffle = false) {
   ids = [...ids];
   if (shuffle) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   previewer.stop(); heroPreview.stop();
+  trail.open(ids[0]);
   player.play(ids, 0);
   if (shuffle) toast(`Shuffling ${ids.length}`);
 }
@@ -227,6 +230,7 @@ function play(ids, shuffle = false) {
 // search results, or the row it was picked from.
 function playFrom(id, list) {
   previewer.stop(); heroPreview.stop();
+  trail.open(id);
   player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)));
 }
 async function toggleWatched(id) {
@@ -236,25 +240,36 @@ async function toggleWatched(id) {
   await refresh(id);
 }
 async function refresh(selectId) {
-  const y = window.scrollY;
+  const view = pageView();
   await load();
-  window.scrollTo(0, y);
-  const c = selectId && document.querySelector(`.card[data-id="${selectId}"]`);
+  restoreView(view);
+  if (!selectId) return;
+  // The same title can be in several rows. Take the one in sight, so the page stays put.
+  const seen = [...document.querySelectorAll(".card")].filter((c) => {
+    const r = c.getBoundingClientRect();
+    return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  });
+  const c = seen.find((c) => c.dataset.id === selectId) || seen[0];
   if (c) select(c, true, false);
+}
+// Where the page and each row are scrolled to, to put them back after a redraw.
+function pageView() {
+  const rows = [...document.querySelectorAll(".row")].map((r) => [$("h2", r).textContent, $(".strip", r).scrollLeft]);
+  return { y: window.scrollY, rows: new Map(rows), grid: state.gridLimit };
+}
+function restoreView(view) {
+  for (const r of document.querySelectorAll(".row")) $(".strip", r).scrollLeft = view.rows.get($("h2", r).textContent) || 0;
+  window.scrollTo(0, view.y);
 }
 async function revealId(id) { try { await api("/api/reveal", { id }); } catch (e) { toast(e.message, true); } }
 
 function setQuery(s) { q.value = s; onSearch(); q.focus(); window.scrollTo(0, 0); }
 let searchRaf;
 function onSearch() {
+  trail.searched(q.value);
   state.gridLimit = GRID_PAGE;
   cancelAnimationFrame(searchRaf);
-  searchRaf = requestAnimationFrame(() => {
-    render();
-    const url = new URL(location.href);
-    if (q.value.trim()) url.searchParams.set("q", q.value); else url.searchParams.delete("q");
-    history.replaceState(null, "", url);
-  });
+  searchRaf = requestAnimationFrame(render);
 }
 
 // ---------------------------------------------------------------- selection & keys
@@ -394,7 +409,36 @@ const player = new PlayerUI({
   hasMpv: () => state.mpv,
   search: (ts) => state.videos.filter((v) => matches(v, ts)),
   onProgress: (id, pos, dur) => { const v = state.byId.get(id); if (v) { v.pos = pos; lastPlayed = id; } },
+  onOpen: (id) => trail.open(id),
+  onMove: (id) => trail.moved(id),
+  onLeave: () => trail.leaving(),
+  back: () => trail.back(),
   onClose: () => { refresh(lastPlayed || player.id); },
+});
+const trail = new Trail({
+  player,
+  name: (id) => (state.byId.get(id) || {}).name,
+  known: (id) => state.byId.has(id),
+  stopped: () => stopped,
+  gone: () => toast("That video isn't in your library any more", true),
+  quiet: () => { previewer.stop(); heroPreview.stop(); },
+  page: pageView,
+  showPage(query, view) {
+    if (q.value.trim() === query.trim()) return;
+    q.value = query;
+    state.gridLimit = view ? view.grid : GRID_PAGE;
+    cancelAnimationFrame(searchRaf);
+    render();
+    if (view) restoreView(view); else window.scrollTo(0, 0);
+  },
+  // From its address alone, after a reload or a bookmark: carry on through the search
+  // it was found with, or else its folder.
+  playFresh(id) {
+    const v = state.byId.get(id), ts = terms();
+    const found = ts.length ? state.videos.filter((x) => matches(x, ts)) : [];
+    const list = found.includes(v) ? found : state.videos.filter((x) => x.group === v.group);
+    player.play(list.map((x) => x.id), list.indexOf(v));
+  },
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { previewer.stop(); heroPreview.stop(); } });
 
@@ -414,8 +458,8 @@ async function load() {
   if (params.get("q")) q.value = params.get("q");
   let d;
   try { d = await load(); } catch (e) { toast("Can't reach the Home Reels server", true); return; }
-  if (location.hash === "#library") openLibrary();
-  else if (location.hash === "#keys") $("#keysDlg").showModal();
+  trail.arrive(true);
+  openHash();
   // Durations are filled in by the server in the background; patch them in
   // place so nothing on screen jumps.
   for (let i = 0; i < 8 && d.videos.some((v) => !v.duration); i++) {
@@ -431,7 +475,10 @@ async function load() {
     }
   }
 })();
-window.addEventListener("hashchange", () => {
+// Taken off the address once used, so going back doesn't open it again.
+function openHash() {
   if (location.hash === "#library") openLibrary();
   else if (location.hash === "#keys" && !$("#keysDlg").open) $("#keysDlg").showModal();
-});
+  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+}
+window.addEventListener("hashchange", openHash);
