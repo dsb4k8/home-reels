@@ -34,7 +34,7 @@ because the image model behind similar videos is included.
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.9.deb
+sudo apt-get install ./linux/home-reels-3.10.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your

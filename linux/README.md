@@ -4,13 +4,13 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-reels-3.9.deb**: build it from this repository with
+1. Get **home-reels-3.10.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-reels-3.9.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.10.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio
@@ -56,6 +56,19 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
   can't keep up, it switches to a smaller, less accurate model by itself.
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
+
+## The top video
+
+The video at the top of the page is a random pick, playing without sound. When the page
+is at its top, scroll up over it and it grows to fill the window, still muted. The top
+bar stays there and fades with the title when the mouse rests; moving the mouse brings
+both back.
+
+- **Click it** to open it in full screen, from the moment on screen. The player keeps
+  its own mute setting. The **Play** button starts where you last left it instead.
+- **Scroll down or press `Esc`** to go back to the page.
+- A video of a very different shape, such as an upright phone video, is shown whole
+  rather than cropped.
 
 ## Similar videos
 

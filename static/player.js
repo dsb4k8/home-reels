@@ -20,7 +20,7 @@ const MSE = window.MediaSource || window.ManagedMediaSource;
 class Engine {
   constructor(video, slot) {
     this.v = video; this.slot = slot;
-    this.gen = 0; this.info = null; this.mode = null; this.deint = false; this.preview = false;
+    this.gen = 0; this.info = null; this.mode = null; this.deint = false; this.preview = false; this.silent = false;
     this.ms = null; this.sb = null; this.ctrl = null; this.url = null; this.ended = false;
   }
 
@@ -33,14 +33,14 @@ class Engine {
   }
   mime(info, mode) {
     const v = mode === "copy" ? info.copy : "avc1.640033";
-    const audio = info.acodec && !this.preview;
+    const audio = info.acodec && !this.preview && !this.silent;
     return `video/mp4; codecs="${v}${audio ? ", mp4a.40.2" : ""}"`;
   }
 
-  async load(info, { start = 0, deint = false, preview = false } = {}) {
+  async load(info, { start = 0, deint = false, preview = false, silent = false } = {}) {
     this.stop();
     const gen = this.gen;
-    this.info = info; this.deint = deint; this.preview = preview;
+    this.info = info; this.deint = deint; this.preview = preview; this.silent = silent;
     this.mode = this.pickMode(info, deint);
     if (this.mode === "direct") {
       this.v.src = `/media/${info.id}`;
@@ -139,7 +139,8 @@ class Engine {
     this.ctrl = ctrl;
     const q = new URLSearchParams({ t: t.toFixed(3), mode: this.mode, slot: this.slot });
     if (this.deint) q.set("deint", "1");
-    if (this.preview) { q.set("preview", "1"); q.set("audio", "0"); }
+    if (this.preview) q.set("preview", "1");
+    if (this.preview || this.silent) q.set("audio", "0");
     let res;
     try {
       res = await fetch(`/stream/${this.info.id}?${q}`, { signal: ctrl.signal });
@@ -197,16 +198,19 @@ class PlayerUI {
   get id() { return this.queue[this.index]; }
   get duration() { return this.engine.duration; }
 
-  async play(ids, index = 0, { resume = true } = {}) {
+  // start: where to begin, instead of where it was left. full: go to full screen,
+  // whatever was used last time.
+  async play(ids, index = 0, { resume = true, start = null, full = false } = {}) {
     this.queue = ids; this.index = index; this.detour = null; this.guest = false;
-    this.reveal();
-    await this.loadCurrent(resume);
+    this.reveal(full);
+    await this.loadCurrent(resume, start);
   }
-  reveal() {
+  reveal(full = false) {
     if (!this.open) {
       this.root.hidden = false;
+      this.shownAt = performance.now();
       document.body.classList.add("playing");
-      if (this.root.requestFullscreen && localStorage.getItem("hs-fullscreen") === "1") this.root.requestFullscreen().catch(() => {});
+      if (this.root.requestFullscreen && (full || localStorage.getItem("hs-fullscreen") === "1")) this.root.requestFullscreen().catch(() => {});
     }
   }
 
@@ -461,8 +465,10 @@ class PlayerUI {
         this.engine.load(this.info, { start: this.v.currentTime || 0, deint: this.deint }).then(() => v.play().catch(() => {}));
       }
     });
-    v.addEventListener("click", () => this.togglePause());
-    v.addEventListener("dblclick", () => this.fullscreen());
+    // The second half of a double click that opened the player isn't meant for it.
+    const settled = () => performance.now() - this.shownAt > 500;
+    v.addEventListener("click", () => { if (settled()) this.togglePause(); });
+    v.addEventListener("dblclick", () => { if (settled()) this.fullscreen(); });
     this.root.addEventListener("mousemove", () => this.poke());
     this.root.addEventListener("wheel", (e) => { e.preventDefault(); this.seekBy(e.deltaY < 0 ? 10 : -10); }, { passive: false });
 
@@ -534,18 +540,24 @@ class PlayerUI {
 class Previewer {
   constructor(slot = "preview", delay = 350) {
     this.slot = slot; this.delay = delay;
-    this.v = document.createElement("video");
-    this.v.muted = true; this.v.playsInline = true; this.v.loop = false;
-    this.v.className = "preview";
-    this.engine = new Engine(this.v, slot);
-    this.target = null; this.timer = null;
-    this.v.addEventListener("playing", () => this.v.classList.add("on"));
+    this.target = null; this.timer = null; this.begin = null;
+    this.next = null; // the full-quality one, while it's getting ready
+    Object.assign(this, this.make());
+  }
+  make() {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.loop = false;
+    v.className = "preview";
+    v.addEventListener("playing", () => v.classList.add("on"));
+    return { v, engine: new Engine(v, this.slot) };
   }
   start(host, id, frac = 0.2) {
     if (this.target === host) return;
     this.stop();
     this.target = host;
-    this.timer = setTimeout(async () => {
+    this.begin = async () => {
+      clearTimeout(this.timer);
+      this.begin = null;
       let info;
       try { info = await probe(id); } catch (_) { return; }
       if (this.target !== host || !info.duration) return;
@@ -553,12 +565,42 @@ class Previewer {
       await this.engine.load(info, { start: info.duration * frac, preview: true });
       if (this.target !== host) return;
       this.v.play().catch(() => {});
-    }, this.delay);
+      if (this.sharp) this.sharpen();
+    };
+    this.timer = setTimeout(this.begin, this.delay);
   }
+  // Shown large and for longer: a streamed preview is small and stops after 40 seconds,
+  // so swap in the whole video at full quality, still without sound, once it's playing.
+  async sharpen() {
+    this.sharp = true;
+    if (this.begin) { this.begin(); return; }
+    this.v.onended = () => { this.engine.seek(0); this.v.play().catch(() => {}); };
+    const { info, mode } = this.engine, host = this.target;
+    if (!host || !info || mode === "direct" || !this.engine.preview || this.next) return;
+    const old = { v: this.v, engine: this.engine }, next = this.make();
+    this.next = next;
+    host.append(next.v);
+    const ready = waitEvent(next.v, "canplay");
+    await next.engine.load(info, { start: old.v.currentTime, silent: true });
+    await ready;
+    if (this.next !== next) return;
+    if (next.engine.inBuffer(old.v.currentTime)) next.v.currentTime = old.v.currentTime;
+    next.v.play().catch(() => {});
+    await waitEvent(next.v, "playing");
+    if (this.next !== next) return;
+    this.next = null;
+    Object.assign(this, next);
+    this.v.onended = old.v.onended;
+    setTimeout(() => { old.engine.stop(); old.v.remove(); }, 300); // after the fade
+  }
+  // The moment on screen, or null if nothing is playing yet.
+  get time() { return this.v.classList.contains("on") ? this.v.currentTime : null; }
   stop() {
     clearTimeout(this.timer);
-    this.target = null;
+    this.target = null; this.begin = null; this.sharp = false;
+    if (this.next) { this.next.engine.stop(); this.next.v.remove(); this.next = null; }
     this.v.classList.remove("on");
+    this.v.onended = null;
     this.engine.stop();
     this.v.remove();
   }

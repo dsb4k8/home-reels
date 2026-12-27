@@ -135,7 +135,7 @@ function row(title, vids, ts, onSee) {
 // ---------------------------------------------------------------- render
 function render() {
   const ts = terms();
-  previewer.stop(); heroPreview.stop();
+  previewer.stop(); heroPreview.stop(); heroFull.detach();
   main.replaceChildren();
   $("#count").textContent = "";
 
@@ -159,15 +159,17 @@ function render() {
   const h = state.byId.get(state.heroId);
   const heroBg = el("div", { class: "hero-bg" });
   if (state.ffmpeg) heroBg.style.backgroundImage = `url(/thumb/${h.id}.jpg)`;
-  main.append(el("section", { class: "hero" }, heroBg,
+  const hero = el("section", { class: "hero" }, el("div", { class: "hero-stage" }, heroBg,
     el("div", { class: "hero-body" },
       el("div", { class: "hero-kicker", text: "From your library · " + h.group }),
       el("h1", { text: h.name }),
       el("div", { class: "meta", text: [fmtDur(h.duration), h.ext.toUpperCase(), fmtSize(h.size), fmtDate(h.mtime)].filter(Boolean).join("  ·  ") }),
       el("div", { class: "row-btns" },
-        el("button", { class: "btn light big", onclick: () => playFrom(h.id, vids) }, svg(ICON_PLAY), "Play"),
+        el("button", { class: "btn light big", onclick: () => playFrom(h.id, vids, { full: heroFull.on }) }, svg(ICON_PLAY), "Play"),
         el("button", { class: "btn big", onclick: () => play(vids.map((v) => v.id), true) }, svg(ICON_SHUFFLE), `Shuffle all ${vids.length}`),
-        el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { state.heroId = null; render(); } }, "↻")))));
+        el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { const full = heroFull.on; state.heroId = null; render(); if (full) heroFull.open(true); } }, "↻")))));
+  main.append(hero);
+  heroFull.attach(hero, h.id);
   if (!player.open) heroPreview.start(heroBg, h.id, 0.1);
 
   const recent = [...vids].sort((a, b) => b.mtime - a.mtime);
@@ -221,18 +223,20 @@ function play(ids, shuffle = false) {
   if (!ids.length) return;
   ids = [...ids];
   if (shuffle) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  previewer.stop(); heroPreview.stop();
+  quiet();
   trail.open(ids[0]);
   player.play(ids, 0);
   if (shuffle) toast(`Shuffling ${ids.length}`);
 }
 // Start at one title and carry on through the list it was shown in: all the
 // search results, or the row it was picked from.
-function playFrom(id, list) {
-  previewer.stop(); heroPreview.stop();
+function playFrom(id, list, opts) {
+  quiet();
   trail.open(id);
-  player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)));
+  player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)), opts);
 }
+// Whatever was playing on the page stops when the player opens.
+function quiet() { previewer.stop(); heroPreview.stop(); heroFull.reset(); }
 async function toggleWatched(id) {
   const v = state.byId.get(id); if (!v) return;
   await api("/api/mark", { id, watched: !v.watched });
@@ -304,6 +308,7 @@ function move(dir) {
 document.addEventListener("keydown", (e) => {
   if (player.open) { player.key(e); return; }
   if (document.querySelector("dialog[open]")) return;
+  if (heroFull.key(e)) return;
   const inSearch = document.activeElement === q;
   const typing = inSearch || (document.activeElement && document.activeElement.tagName === "INPUT");
   if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); q.select(); return; }
@@ -376,6 +381,7 @@ async function turnOff() {
 }
 function showStopped(title, text) {
   stopped = true;
+  heroFull.detach();
   main.replaceChildren(el("div", { class: "empty" },
     el("div", { class: "big-icon" }, svg('<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')),
     el("h1", { text: title }), el("p", { text })));
@@ -403,6 +409,11 @@ window.addEventListener("pagehide", () => {
 // ---------------------------------------------------------------- player
 const previewer = new Previewer("preview", 350);
 const heroPreview = new Previewer("hero", 1500);
+const heroFull = new HeroFull({
+  preview: heroPreview,
+  open: (id, t) => playFrom(id, state.videos, { start: t, full: true }),
+  typing: () => document.activeElement === q,
+});
 let lastPlayed = null;
 const player = new PlayerUI({
   videoById: (id) => state.byId.get(id),
@@ -421,7 +432,7 @@ const trail = new Trail({
   known: (id) => state.byId.has(id),
   stopped: () => stopped,
   gone: () => toast("That video isn't in your library any more", true),
-  quiet: () => { previewer.stop(); heroPreview.stop(); },
+  quiet,
   page: pageView,
   showPage(query, view) {
     if (q.value.trim() === query.trim()) return;
@@ -440,7 +451,10 @@ const trail = new Trail({
     player.play(list.map((x) => x.id), list.indexOf(v));
   },
 });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { previewer.stop(); heroPreview.stop(); } });
+document.addEventListener("visibilitychange", () => { 
+  if (heroFull.on) { if (document.hidden) heroPreview.v.pause(); else heroPreview.v.play().catch(() => {}); } // carry on where it was
+  else if (document.hidden) { previewer.stop(); heroPreview.stop(); }
+});
 
 // ---------------------------------------------------------------- load
 async function load() {

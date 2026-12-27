@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.9 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.10 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -122,6 +122,19 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
 
+## The top video
+
+The video at the top of the page is a random pick, playing without sound. When the page
+is at its top, scroll up over it and it grows to fill the window, still muted. The top
+bar stays there and fades with the title when the mouse rests; moving the mouse brings
+both back.
+
+- **Click it** to open it in full screen, from the moment on screen. The player keeps
+  its own mute setting. The **Play** button starts where you last left it instead.
+- **Scroll down or press `Esc`** to go back to the page.
+- A video of a very different shape, such as an upright phone video, is shown whole
+  rather than cropped.
+
 ## Similar videos
 
 The sidebar next to the video lists what looks most like it. `s`, the button in
@@ -189,6 +202,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `Enter` / `Shift`+`Enter` | Play the selected title / shuffle everything shown |
 | Arrow keys | Move between titles |
 | Hover | Muted preview of the real video (resumes where you left off) |
+| Scroll up at the top | The top video fills the window, muted. Click it for full screen; scroll down or `Esc` to go back |
 | `W` · `R` | Toggle watched · show in Finder |
 | `Esc` | Clear search |
 
