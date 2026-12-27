@@ -12,6 +12,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html { overscroll-behavior-y: none; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif; }
 button, input { font: inherit; color: inherit; }
@@ -54,7 +55,7 @@ main { padding: 0 0 60px; }
 
 /* ---- hero ---- */
 .hero { position: relative; height: 46vh; min-height: 300px; max-height: 520px; margin: -68px 0 8px; overflow: hidden; }
-.hero-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: saturate(1.1);
+.hero-bg { position: absolute; inset: 0; background: var(--poster) center / cover; filter: saturate(1.1);
   transform: scale(1.03); }
 .hero-stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
 .hero-stage::after { content: ""; position: absolute; inset: 0; transition: opacity .42s;
@@ -75,7 +76,7 @@ main { padding: 0 0 60px; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 6px 36px 14px; scroll-padding: 0 36px;
   scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
-.strip .card { flex: 0 0 var(--card-w); }
+.strip .card { flex: 0 0 var(--card-w); min-width: 0; } /* or a long title would stretch its poster */
 
 .grid-head { display: flex; align-items: center; gap: 14px; padding: 16px 36px 4px; }
 .grid-head h2 { margin: 0; font-size: 18px; }
@@ -192,11 +193,15 @@ body.hero-full { overflow: hidden; }
   transition: top var(--grow), height var(--grow); }
 .lifted .hero-bg { transition: transform var(--grow); }
 .lifted .hero-bg video.preview { transition: opacity .25s, inset var(--grow), width var(--grow), height var(--grow); }
-.lifted .hero-bg::before { content: ""; position: absolute; inset: 0; opacity: 0; background: rgba(8,8,10,.7);
-  backdrop-filter: blur(30px); transition: opacity .42s; }
-.lifted .hero-bg.whole::before { opacity: 1; }
+/* A video that doesn't suit the window: whole, over its own poster, blurred. */
+.hero-bg::before { content: ""; position: absolute; inset: 0; opacity: 0; background: rgba(8,8,10,.7);
+  -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+.lifted .hero-bg::before { transition: opacity .42s; }
+.hero-bg.whole::before { opacity: 1; }
+.hero-bg.whole::after { content: ""; position: absolute; inset: 0; background: var(--poster) center / contain no-repeat; }
+.hero-bg.whole video.preview { z-index: 1; }
 .lifted .hero-body { transition: opacity .35s; }
-.hero-stage.full { cursor: pointer; }
+.hero-stage { cursor: pointer; }
 .full .hero-bg { transform: none; }
 .hero-stage.full::after { opacity: .6; }
 body:has(.hero-stage.full) .topbar::before { opacity: .45; }

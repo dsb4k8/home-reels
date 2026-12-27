@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.10 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.11 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -125,11 +125,11 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 ## The top video
 
 The video at the top of the page is a random pick, playing without sound. When the page
-is at its top, scroll up over it and it grows to fill the window, still muted. The top
+is at its top, scroll up and it grows to fill the window, still muted. The top
 bar stays there and fades with the title when the mouse rests; moving the mouse brings
 both back.
 
-- **Click it** to open it in full screen, from the moment on screen. The player keeps
+- **Click it**, at either size, to open it in full screen, from the moment on screen. The player keeps
   its own mute setting. The **Play** button starts where you last left it instead.
 - **Scroll down or press `Esc`** to go back to the page.
 - A video of a very different shape, such as an upright phone video, is shown whole

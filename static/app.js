@@ -158,7 +158,7 @@ function render() {
   if (!state.heroId || !state.byId.has(state.heroId)) state.heroId = vids[Math.floor(Math.random() * vids.length)].id;
   const h = state.byId.get(state.heroId);
   const heroBg = el("div", { class: "hero-bg" });
-  if (state.ffmpeg) heroBg.style.backgroundImage = `url(/thumb/${h.id}.jpg)`;
+  if (state.ffmpeg) heroBg.style.setProperty("--poster", `url(/thumb/${h.id}.jpg)`);
   const hero = el("section", { class: "hero" }, el("div", { class: "hero-stage" }, heroBg,
     el("div", { class: "hero-body" },
       el("div", { class: "hero-kicker", text: "From your library · " + h.group }),
@@ -412,7 +412,9 @@ const heroPreview = new Previewer("hero", 1500);
 const heroFull = new HeroFull({
   preview: heroPreview,
   open: (id, t) => playFrom(id, state.videos, { start: t, full: true }),
+  poster: (id) => state.ffmpeg && `/thumb/${id}.jpg`,
   typing: () => document.activeElement === q,
+  busy: () => player.open || !!document.querySelector("dialog[open]"),
 });
 let lastPlayed = null;
 const player = new PlayerUI({
