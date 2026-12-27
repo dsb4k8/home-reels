@@ -372,10 +372,10 @@ class PlayerUI {
   }
 
   // ---- mpv-style controls ------------------------------------------------
-  osd(text) {
+  osd(text, ms = 1400) {
     const o = this.$(".p-osd");
-    o.textContent = text; o.classList.add("show");
-    clearTimeout(this.osdTimer); this.osdTimer = setTimeout(() => o.classList.remove("show"), 1400);
+    o.textContent = text; o.classList.toggle("show", !!text);
+    clearTimeout(this.osdTimer); this.osdTimer = setTimeout(() => o.classList.remove("show"), ms);
   }
   togglePause() { if (this.v.paused) { this.v.play().catch(() => {}); } else { this.v.pause(); } }
   seekBy(d) { const t = this.v.currentTime + d; this.engine.seek(t); this.osd(`${fmtTime(Math.max(0, t))} / ${fmtTime(this.duration)}`); }
@@ -495,7 +495,7 @@ class PlayerUI {
     });
     // The second half of a double click that opened the player isn't meant for it.
     const settled = () => performance.now() - this.shownAt > 500 && !this.glide.phase;
-    v.addEventListener("click", () => { if (settled()) this.togglePause(); });
+    v.addEventListener("click", () => { if (settled() && !this.glide.click()) this.togglePause(); });
     v.addEventListener("dblclick", () => { if (settled()) this.fullscreen(); });
     this.root.addEventListener("mousemove", () => this.poke());
     this.root.addEventListener("wheel", (e) => { e.preventDefault(); this.glide.wheel(e); }, { passive: false });

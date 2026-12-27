@@ -4,13 +4,13 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-reels-3.12.deb**: build it from this repository with
+1. Get **home-reels-3.13.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-reels-3.12.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.13.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio
@@ -71,11 +71,16 @@ both back.
 - A video of a very different shape, such as an upright phone video, is shown whole
   rather than cropped.
 
-## Scroll down to leave a video
+## Scroll up to go in, down to come out
 
 Keep scrolling down over a video and it glides back to its place on the page. A small
 scroll only shrinks it a little, and it eases back when you stop. Your spot is saved.
-Scrolling up skips ahead 10 seconds. Over the similar videos, scrolling moves the list.
+Over the similar videos, scrolling moves the list.
+
+Scroll up over a video to go full screen; if it already is, nothing happens. The similar
+videos close so the picture has all the room, and `s` brings them back. Browsers only
+allow full screen shortly after a click or a key press. If it's been longer, the video
+fills the window and offers "Click for full screen".
 
 ## Similar videos
 

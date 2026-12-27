@@ -4,6 +4,7 @@
 // moment behind it, then the player fades in over it.
 // Out: scroll down in a video. It shrinks a little as you pull and eases back if you
 // stop. Pull far enough and it glides to its place on the page, still playing.
+// Scroll up to go further in: full screen.
 
 const GLIDE_PULL = 250;  // how far to scroll down before the video lets go, in pixels
 const GLIDE_MS = 420;    // the same pace as the top video's growing and shrinking
@@ -18,6 +19,8 @@ class Glide {
     this.phase = null;           // "in", "out" or null
     this.turn = 0;               // changes when a move is cut short
     this.sum = 0; this.last = 0; this.timer = null;
+    this.rise = { last: 0, sum: 0, done: false };
+    this.offered = 0;            // until when a click means full screen
   }
 
   // ---- in ----------------------------------------------------------------
@@ -73,10 +76,10 @@ class Glide {
     const now = performance.now(), gap = now - this.last;
     const dy = e.deltaY * [1, 20, innerHeight][e.deltaMode];
     if (dy < 0) {
-      // Changing your mind isn't asking to skip.
-      if (this.sum) this.ease(); else if (gap > 400) this.p.seekBy(10);
+      this.up(-dy, now);
       return;
     }
+    if (!dy) return;
     this.last = now;
     this.sum += gap > 60 ? Math.max(dy, 60) : dy; // one click of a mouse wheel can be a few pixels
     if (this.sum >= GLIDE_PULL) { this.leave(); return; }
@@ -85,6 +88,43 @@ class Glide {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.ease(), 450);
   }
+  // Once per scroll. Changing your mind about leaving isn't asking for this, and nor is
+  // what's left of a scroll that began on the page.
+  up(dy, now) {
+    const r = this.rise, gap = now - r.last;
+    r.last = now;
+    if (gap > 180) { r.done = false; if (gap > 1200) r.sum = 0; }
+    if (this.sum || now - this.p.shownAt < 600) { if (this.sum) this.ease(); r.done = true; r.sum = 0; }
+    if (r.done || document.fullscreenElement) return;
+    r.sum += gap > 60 ? Math.max(dy, 20) : dy;
+    if (r.sum < 40) return;
+    r.done = true; r.sum = 0;
+    this.further();
+  }
+  // Browsers only allow full screen soon after a click or a key. When it's been longer,
+  // fill the window, as the top video does, and let the next click do the rest.
+  async further() {
+    const { p } = this;
+    p.root.classList.add("widening");
+    setTimeout(() => p.root.classList.remove("widening"), GLIDE_MS + 50);
+    if (p.similar.on) p.similar.tuck();
+    if (await this.full() || !p.open || this.phase || !document.documentElement.requestFullscreen) return;
+    this.offered = performance.now() + 3000;
+    p.osd("Click for full screen", 3000);
+  }
+  async full() {
+    this.offered = 0;
+    try { await document.documentElement.requestFullscreen(); return true; } catch (_) { return false; }
+  }
+  // Returns true if the click was for full screen.
+  click() {
+    if (performance.now() > this.offered) return false;
+    this.p.shownAt = performance.now(); // a double click is still one ask
+    this.p.osd("");
+    this.full();
+    return true;
+  }
+
   ease() {
     clearTimeout(this.timer);
     this.sum = 0;
@@ -157,7 +197,7 @@ class Glide {
     clearTimeout(this.timer);
     if (this.phase === "in") this.app.release();
     if (this.volume != null) { this.v.volume = this.volume; this.volume = null; }
-    this.phase = null; this.sum = 0;
+    this.phase = null; this.sum = 0; this.offered = 0;
     this.p.root.classList.remove("arriving", "showing", "leaving", "clear");
     for (const k of ["left", "top", "width", "height", "borderRadius", "objectFit", "transition", "transform", "opacity"]) this.v.style[k] = "";
   }

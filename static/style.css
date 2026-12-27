@@ -216,6 +216,7 @@ body.playing, body.settling { overflow: hidden; }
 .player[hidden] { display: none; }
 .player > video { position: absolute; left: 0; top: 0; width: calc(100% - var(--side)); height: 100%; object-fit: contain; background: #000; }
 .player.idle { cursor: none; }
+.player.widening > video { transition: width .42s cubic-bezier(.3, .7, .2, 1); }
 /* On the way in, the page's own copy of the video shows until this one is in step. */
 .player.arriving { background: none; }
 .player.arriving > video { opacity: 0; background: none; }
