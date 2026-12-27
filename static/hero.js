@@ -78,7 +78,17 @@ class HeroFull {
   }
   forget() { Object.assign(this.pull, { armed: false, sum: 0, extra: 0 }); }
 
-  open(instant = false) {
+  // Being opened in the player: grow if it hasn't yet, and show the picture alone,
+  // exactly where the player will have it.
+  hold() {
+    this.exact = true;
+    if (!this.on) this.open(false, false);
+    this.rest(false);
+    document.body.classList.add("hero-hold");
+    this.fit();
+  }
+
+  open(instant = false, sharp = true) {
     if (this.on || !this.hero) return;
     this.on = true;
     clearTimeout(this.landing);
@@ -91,7 +101,7 @@ class HeroFull {
     this.stage.style.height = "100vh";
     this.fit();
     this.wake();
-    this.app.preview.sharpen();
+    if (sharp) this.app.preview.sharpen();
   }
 
   close() {
@@ -109,7 +119,8 @@ class HeroFull {
     clearTimeout(this.landing);
     this.on = false;
     this.rest(false);
-    document.body.classList.remove("hero-full");
+    this.exact = false;
+    document.body.classList.remove("hero-full", "hero-hold");
     if (!this.stage) return;
     this.stage.classList.remove("lifted", "full");
     this.stage.style.top = this.stage.style.height = "";
@@ -133,7 +144,7 @@ class HeroFull {
     let x = 0, y = 0;
     if (this.on && a) {
       const W = document.documentElement.clientWidth, H = innerHeight, w = W / H;
-      if (Math.min(a / w, w / a) < 0.8) { if (a < w) x = (W - H * a) / 2; else y = (H - W / a) / 2; }
+      if (this.exact || Math.min(a / w, w / a) < 0.8) { if (a < w) x = (W - H * a) / 2; else y = (H - W / a) / 2; }
     }
     this.bg.style.setProperty("--x", `${x}px`);
     this.bg.style.setProperty("--y", `${y}px`);
@@ -141,6 +152,7 @@ class HeroFull {
   }
 
   wake() {
+    if (this.exact) return;
     this.rest(false);
     this.timer = setTimeout(() => {
       if (this.app.typing() || document.querySelector("dialog[open]") || this.bar.matches(":hover")) this.wake(); else this.rest(true);

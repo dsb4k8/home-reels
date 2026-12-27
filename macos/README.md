@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.11 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.12 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -131,9 +131,16 @@ both back.
 
 - **Click it**, at either size, to open it in full screen, from the moment on screen. The player keeps
   its own mute setting. The **Play** button starts where you last left it instead.
+  The picture carries straight on, so the similar videos stay closed until you press `s`.
 - **Scroll down or press `Esc`** to go back to the page.
 - A video of a very different shape, such as an upright phone video, is shown whole
   rather than cropped.
+
+## Scroll down to leave a video
+
+Keep scrolling down over a video and it glides back to its place on the page. A small
+scroll only shrinks it a little, and it eases back when you stop. Your spot is saved.
+Scrolling up skips ahead 10 seconds. Over the similar videos, scrolling moves the list.
 
 ## Similar videos
 
@@ -221,7 +228,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `b` / browser Back | Back to the video you came from, where you left it |
 | `l` · `o` | A-B loop · show position |
 | `f` · `q` / `Esc` | Fullscreen · close |
-| Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
+| Mouse | Click pause, double-click fullscreen, scroll up to skip 10 s, keep scrolling down to go back to the page |
 
 Watch history: titles you stop partway show up in **Continue watching** and
 resume where you left off. Past about 92% they're marked watched (✓).

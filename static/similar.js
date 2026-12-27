@@ -35,6 +35,9 @@ class SimilarBar {
     if (!this.on) this.quiet(); else if (!this.p.detour) this.ask();
     if (this.box.contains(document.activeElement)) document.activeElement.blur();
   }
+  // Out of the way for now, so the picture keeps its size. untuck: as you last had it.
+  tuck() { this.on = false; this.apply(); }
+  untuck() { this.on = localStorage.getItem("hs-similar") !== "0"; this.apply(); }
   quiet() { clearTimeout(this.timer); this.turn++; this.preview.stop(); }
 
   // On: the list as it stands becomes the playlist and stays put. Off: next and

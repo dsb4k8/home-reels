@@ -165,7 +165,7 @@ function render() {
       el("h1", { text: h.name }),
       el("div", { class: "meta", text: [fmtDur(h.duration), h.ext.toUpperCase(), fmtSize(h.size), fmtDate(h.mtime)].filter(Boolean).join("  ·  ") }),
       el("div", { class: "row-btns" },
-        el("button", { class: "btn light big", onclick: () => playFrom(h.id, vids, { full: heroFull.on }) }, svg(ICON_PLAY), "Play"),
+        el("button", { class: "btn light big", onclick: () => { if (heroFull.on) playTop(h.id); else playFrom(h.id, vids); } }, svg(ICON_PLAY), "Play"),
         el("button", { class: "btn big", onclick: () => play(vids.map((v) => v.id), true) }, svg(ICON_SHUFFLE), `Shuffle all ${vids.length}`),
         el("button", { class: "btn ghost big", title: "Another pick", onclick: () => { const full = heroFull.on; state.heroId = null; render(); if (full) heroFull.open(true); } }, "↻")))));
   main.append(hero);
@@ -230,13 +230,48 @@ function play(ids, shuffle = false) {
 }
 // Start at one title and carry on through the list it was shown in: all the
 // search results, or the row it was picked from.
-function playFrom(id, list, opts) {
+function playFrom(id, list) {
   quiet();
   trail.open(id);
-  player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)), opts);
+  player.play(list.map((v) => v.id), Math.max(0, list.findIndex((v) => v.id === id)));
+}
+// The top video, in full screen, carried over from the page. t: from this moment,
+// or from where it was left.
+function playTop(id, t = null) {
+  const vids = state.videos;
+  previewer.stop();
+  trail.open(id);
+  player.glide.enter(t != null);
+  player.play(vids.map((v) => v.id), vids.findIndex((v) => v.id === id), { start: t, full: true });
 }
 // Whatever was playing on the page stops when the player opens.
 function quiet() { previewer.stop(); heroPreview.stop(); heroFull.reset(); }
+// The player is about to glide back to the page: bring it up to date, and find where
+// this video is on it. That's the top video if it's the one, or else its poster.
+async function landing(id, t) {
+  const view = pageView();
+  await load();
+  restoreView(view);
+  const { hero, bg } = heroFull, r = hero && hero.getBoundingClientRect();
+  if (hero && heroFull.id === id && r.bottom > r.height / 2) {
+    heroPreview.start(bg, id, 0, t);
+    const ready = (async () => {
+      while (heroPreview.target === bg && heroPreview.time == null) await sleep(20);
+      // Hidden behind the player until it lands, so there's time to line it up.
+      const { v, engine } = heroPreview, now = player.v.currentTime + 0.08;
+      if (Math.abs(v.currentTime - now) > 0.1 && (engine.mode === "direct" || engine.inBuffer(now))) {
+        const there = waitEvent(v, "seeked");
+        v.currentTime = now;
+        await there;
+      }
+    })();
+    return { rect: r, radius: 0, ready };
+  }
+  const c = cardInSight(id);
+  if (!c) return null;
+  select(c, true, false);
+  return { rect: $(".thumb", c).getBoundingClientRect(), radius: 8, ready: null };
+}
 async function toggleWatched(id) {
   const v = state.byId.get(id); if (!v) return;
   await api("/api/mark", { id, watched: !v.watched });
@@ -248,13 +283,16 @@ async function refresh(selectId) {
   await load();
   restoreView(view);
   if (!selectId) return;
-  // The same title can be in several rows. Take the one in sight, so the page stays put.
-  const seen = [...document.querySelectorAll(".card")].filter((c) => {
+  const c = cardInSight(selectId) || cardsInSight()[0];
+  if (c) select(c, true, false);
+}
+// The same title can be in several rows. Take the one in sight, so the page stays put.
+function cardInSight(id) { return cardsInSight().find((c) => c.dataset.id === id); }
+function cardsInSight() {
+  return [...document.querySelectorAll(".card")].filter((c) => {
     const r = c.getBoundingClientRect();
     return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
   });
-  const c = seen.find((c) => c.dataset.id === selectId) || seen[0];
-  if (c) select(c, true, false);
 }
 // Where the page and each row are scrolled to, to put them back after a redraw.
 function pageView() {
@@ -411,7 +449,7 @@ const previewer = new Previewer("preview", 350);
 const heroPreview = new Previewer("hero", 1500);
 const heroFull = new HeroFull({
   preview: heroPreview,
-  open: (id, t) => playFrom(id, state.videos, { start: t, full: true }),
+  open: playTop,
   poster: (id) => state.ffmpeg && `/thumb/${id}.jpg`,
   typing: () => document.activeElement === q,
   busy: () => player.open || !!document.querySelector("dialog[open]"),
@@ -426,7 +464,11 @@ const player = new PlayerUI({
   onMove: (id) => trail.moved(id),
   onLeave: () => trail.leaving(),
   back: () => trail.back(),
-  onClose: () => { refresh(lastPlayed || player.id); },
+  onClose: (settled) => {
+    if (!settled) refresh(lastPlayed || player.id);
+    else if (heroFull.hero && !heroPreview.target) heroPreview.start(heroFull.bg, heroFull.id, 0.1);
+  },
+  glide: { preview: heroPreview, hold: () => heroFull.hold(), release: quiet, landing },
 });
 const trail = new Trail({
   player,

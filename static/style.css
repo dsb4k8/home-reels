@@ -55,8 +55,7 @@ main { padding: 0 0 60px; }
 
 /* ---- hero ---- */
 .hero { position: relative; height: 46vh; min-height: 300px; max-height: 520px; margin: -68px 0 8px; overflow: hidden; }
-.hero-bg { position: absolute; inset: 0; background: var(--poster) center / cover; filter: saturate(1.1);
-  transform: scale(1.03); }
+.hero-bg { position: absolute; inset: 0; background: var(--poster) center / cover; }
 .hero-stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
 .hero-stage::after { content: ""; position: absolute; inset: 0; transition: opacity .42s;
   background: linear-gradient(90deg, rgba(15,15,18,.92) 0%, rgba(15,15,18,.55) 45%, rgba(15,15,18,0) 75%),
@@ -191,31 +190,41 @@ video.preview.on { opacity: 1; }
 body.hero-full { overflow: hidden; }
 .hero-stage.lifted { --grow: .42s cubic-bezier(.3, .7, .2, 1); position: fixed; inset: 0 0 auto; z-index: 15;
   transition: top var(--grow), height var(--grow); }
-.lifted .hero-bg { transition: transform var(--grow); }
 .lifted .hero-bg video.preview { transition: opacity .25s, inset var(--grow), width var(--grow), height var(--grow); }
 /* A video that doesn't suit the window: whole, over its own poster, blurred. */
 .hero-bg::before { content: ""; position: absolute; inset: 0; opacity: 0; background: rgba(8,8,10,.7);
   -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
-.lifted .hero-bg::before { transition: opacity .42s; }
+.lifted .hero-bg::before { transition: opacity .42s, background-color .42s; }
 .hero-bg.whole::before { opacity: 1; }
 .hero-bg.whole::after { content: ""; position: absolute; inset: 0; background: var(--poster) center / contain no-repeat; }
 .hero-bg.whole video.preview { z-index: 1; }
 .lifted .hero-body { transition: opacity .35s; }
 .hero-stage { cursor: pointer; }
-.full .hero-bg { transform: none; }
 .hero-stage.full::after { opacity: .6; }
 body:has(.hero-stage.full) .topbar::before { opacity: .45; }
 .hero-rest .topbar, .hero-rest .hero-body { opacity: 0; pointer-events: none; }
 .hero-rest .hero-stage.full { cursor: none; }
 .hero-rest .hero-stage.full::after { opacity: 0; }
+/* Handing over to the player: the picture alone, on black. */
+.hero-hold .topbar, .hero-hold .hero-body, .hero-hold .hero-stage.full::after { opacity: 0; pointer-events: none; }
+.hero-hold .hero-bg::before { background-color: #000; }
 @media (prefers-reduced-motion: reduce) { .hero-stage.lifted, .lifted .hero-bg, .lifted .hero-bg video.preview { transition: none; } }
 
 /* ---- player ---- */
-body.playing { overflow: hidden; }
+body.playing, body.settling { overflow: hidden; }
 .player { --side: 0px; position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; user-select: none; }
 .player[hidden] { display: none; }
 .player > video { position: absolute; left: 0; top: 0; width: calc(100% - var(--side)); height: 100%; object-fit: contain; background: #000; }
 .player.idle { cursor: none; }
+/* On the way in, the page's own copy of the video shows until this one is in step. */
+.player.arriving { background: none; }
+.player.arriving > video { opacity: 0; background: none; }
+.player.arriving.showing > video { opacity: 1; transition: opacity .3s; }
+.player.arriving > :not(video) { opacity: 0 !important; }
+/* On the way out, only the picture is left, over the page. */
+.player.leaving > :not(video) { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.player.clear { background-color: transparent; transition: background-color .3s; }
+.player.clear > video { background: none; }
 .p-top, .p-bottom { position: absolute; left: 0; right: var(--side); padding: 18px 28px; transition: opacity .25s; }
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
 .p-top { z-index: 3; top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
