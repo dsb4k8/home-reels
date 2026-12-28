@@ -201,6 +201,7 @@ body.playing { overflow: hidden; }
 .p-buf, .p-fill { position: absolute; height: 4px; border-radius: 2px; left: 0; }
 .p-buf { background: rgba(255,255,255,.4); }
 .p-fill { background: var(--accent); }
+.p-ab { position: absolute; height: 12px; min-width: 3px; border-radius: 2px; background: rgba(255,255,255,.35); }
 .p-fill::after { content: ""; position: absolute; right: -6px; top: -4px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--accent); transform: scale(0); transition: transform .12s; }
 .p-bar:hover::before, .p-bar:hover .p-buf, .p-bar:hover .p-fill { height: 6px; }

@@ -4,13 +4,13 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-reels-3.8.deb**: build it from this repository with
+1. Get **home-reels-3.8.1.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-reels-3.8.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.8.1.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio

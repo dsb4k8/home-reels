@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.8 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.8.1 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -204,7 +204,9 @@ new spot in well under a second. If a file won't play in the browser,
 | `>` `<` / `Enter` | Next / previous in the list you started from |
 | `s` · `a` | Show / hide similar videos · play them next |
 | `Ctrl`/`⌘`+`F` | Search without leaving the video |
-| `l` · `o` | A-B loop · show position |
+| `l` | A-B loop: press at the start, at the end, and again to clear it |
+| `L` | Loop the whole video, until you press it again or close the player |
+| `o` · `?` | Show position · show the list of keys |
 | `f` · `q` / `Esc` | Fullscreen · close |
 | Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
 

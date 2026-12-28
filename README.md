@@ -37,7 +37,7 @@ computer.
   original or saving a converted copy.
 - **It keeps mpv's keybindings.** I was already using mpv to watch these videos, so I kept
   its keys for stepping through a video one frame at a time, changing the speed,
-  deinterlacing old footage and looping a section.
+  deinterlacing old footage and looping a section or the whole video.
 - **It previews videos when you hover over them.** Rest the mouse on a poster and the real
   video plays, muted. Previews are streamed from the original file, so only one small
   poster is stored per video.
@@ -99,7 +99,7 @@ The download is about 100 MB, because the image model behind similar videos is i
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.8.deb
+sudo apt-get install ./linux/home-reels-3.8.1.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your
@@ -133,8 +133,8 @@ tab, Home Reels stops by itself about a minute later.
 ## Keybindings
 
 These are the ones you'll use most while a video is playing. All of them match mpv's
-defaults except `s`, which mpv uses for screenshots. Press `?` in the library for the full
-list.
+defaults except `s`, which mpv uses for screenshots. Press `?` at any time for the
+full list, even while a video is playing.
 
 | Key | What it does |
 |---|---|
@@ -145,6 +145,8 @@ list.
 | `>` `<` | Go to the next / previous video |
 | `m` | Mute or unmute |
 | `d` | Turn deinterlacing on or off |
+| `l` | Loop a section: press at the start, at the end, and again to stop |
+| `L` | Loop the whole video, or stop looping it |
 | `v` | Turn captions on or off |
 | `s` | Show or hide similar videos |
 | `f` | Enter or leave full screen |

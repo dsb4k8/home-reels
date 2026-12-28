@@ -60,7 +60,7 @@
   </div>
   <div class="p-bottom">
     <div class="p-ccbox" role="status" hidden></div>
-    <div class="p-bar"><div class="p-buf"></div><div class="p-fill"></div><div class="p-tip"></div></div>
+    <div class="p-bar"><div class="p-buf"></div><div class="p-ab" hidden></div><div class="p-fill"></div><div class="p-tip"></div></div>
     <div class="p-row">
       <button class="p-prev btn ghost icon" title="Previous (&lt;)"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
       <button class="p-play btn ghost icon" title="Play / pause (space)"><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
@@ -114,7 +114,7 @@
     <dt><kbd>W</kbd> · <kbd>R</kbd></dt><dd>Toggle watched · show the file in its folder</dd>
     <dt><kbd>Esc</kbd></dt><dd>Clear search</dd>
   </dl>
-  <h3>While playing (mpv's keys)</h3>
+  <h3 id="keysPlaying">While playing (mpv's keys)</h3>
   <dl class="keys">
     <dt><kbd>Space</kbd> or <kbd>p</kbd></dt><dd>Pause</dd>
     <dt><kbd>.</kbd> <kbd>,</kbd></dt><dd>Frame forward / back</dd>
@@ -124,11 +124,13 @@
     <dt><kbd>m</kbd> · <kbd>9</kbd> <kbd>0</kbd></dt><dd>Mute · volume down / up</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd> · <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Seek 5 s · 1 min (hold <kbd>Shift</kbd> for 1 s / 5 s)</dd>
     <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous video on the page you started from</dd>
-    <dt><kbd>l</kbd> · <kbd>o</kbd></dt><dd>A-B loop · show position</dd>
+    <dt><kbd>l</kbd></dt><dd>Loop a section: press at the start, at the end, and again to stop</dd>
+    <dt><kbd>L</kbd> · <kbd>o</kbd></dt><dd>Loop the whole video · show position</dd>
     <dt><kbd>s</kbd></dt><dd>Show / hide similar videos</dd>
     <dt><kbd>a</kbd></dt><dd>Play the similar videos next, or go back to the normal list</dd>
     <dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd>+<kbd>F</kbd></dt><dd>Search without leaving the video</dd>
     <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
+    <dt><kbd>?</kbd></dt><dd>Show / hide this list</dd>
   </dl>
   <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
 </dialog>
