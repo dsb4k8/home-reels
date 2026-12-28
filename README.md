@@ -41,8 +41,14 @@ computer.
 - **It previews videos when you hover over them.** Rest the mouse on a poster and the real
   video plays, muted. Previews are streamed from the original file, so only one small
   poster is stored per video.
+- **It goes in and out of a video as you scroll.** Scroll up at the top of the home page
+  and the featured video fills the window. Click it to open it in the player, or scroll
+  down to return to the page.
 - **It suggests similar videos** by comparing their frames, not their titles. The first
   demo below shows how.
+- **It takes you back to the video you came from.** Each video you open adds a step to the
+  browser's history, so the Back button returns you to the last one, at the spot where you
+  left it.
 - **It captions speech and translates it to English.** OpenAI's Whisper, a speech
   recognition model, runs on your computer. It detects the language again for each stretch
   of speech, so it can follow a video that switches languages partway through.
@@ -68,9 +74,9 @@ compares the closest candidates frame by frame, so a shared scene counts whereve
 appears. Each video is processed once, in the background, and only the numbers are kept
 (about 8 KB per video).
 
-**Playing similar videos in a row.** The "Play these" switch turns the similar videos into
-a playlist. The list normally changes with every video you open, but it holds still while
-the switch is on.
+**Playing similar videos in a row.** The "Queue all" switch turns the similar videos into
+a playlist that starts after the current video. The list normally changes with every video
+you open, but it holds still while the switch is on.
 
 ![Playing through a row of origami clips](screenshots/play-similar.gif)
 
@@ -79,6 +85,12 @@ through one frame at a time, deinterlaced and muted. Deinterlacing removes the c
 lines that older camcorder footage can show on a modern screen, and ffmpeg does it live.
 
 ![A hummingbird slowed down and stepped frame by frame](screenshots/player-keys.gif)
+
+**Scrolling in and out of a video.** The featured video carries on from the same frame when
+it opens in the player. To make that work, the player loads the video behind the preview
+and waits until both are at the same moment before it fades in.
+
+![The featured video filling the window, opening in the player and shrinking back](screenshots/scroll.gif)
 
 **Browsing the library.** When you don't know what you're looking for, you can scroll
 through the rows and rest the mouse on any poster to preview it. The preview starts a
@@ -99,7 +111,7 @@ The download is about 100 MB, because the image model behind similar videos is i
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.8.1.deb
+sudo apt-get install ./linux/home-reels-3.15.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your
@@ -133,8 +145,8 @@ tab, Home Reels stops by itself about a minute later.
 ## Keybindings
 
 These are the ones you'll use most while a video is playing. All of them match mpv's
-defaults except `s`, which mpv uses for screenshots. Press `?` at any time for the
-full list, even while a video is playing.
+defaults except `s` and `b`, which mpv uses for screenshots and debanding. Press `?` at
+any time for the full list, even while a video is playing.
 
 | Key | What it does |
 |---|---|
@@ -143,6 +155,7 @@ full list, even while a video is playing.
 | `[` `]` | Play slower / faster (`Backspace` returns to normal speed) |
 | `←` `→` | Jump back / forward 5 seconds |
 | `>` `<` | Go to the next / previous video |
+| `b` | Go back to the video you came from |
 | `m` | Mute or unmute |
 | `d` | Turn deinterlacing on or off |
 | `l` | Loop a section: press at the start, at the end, and again to stop |
