@@ -194,7 +194,8 @@ class PlayerUI {
     this.v = this.root.querySelector("video");
     this.engine = new Engine(this.v, "player");
     this.queue = []; this.index = 0; this.info = null; this.deint = false;
-    this.loopA = null; this.loopB = null;
+    this.loopA = null; this.loopB = null; this.inLoop = false;
+    this.looping = false; // the whole video, until it is switched off or the player closes
     this.detour = null; // the normal { queue, index } while the similar list is playing
     this.guest = false; // playing one left over from it
     this.speed = 1;
@@ -315,7 +316,7 @@ class PlayerUI {
     if (id !== this.id || !this.open) return;
     this.info = info;
     this.$(".p-mpv").hidden = !this.api.hasMpv();
-    this.loopA = this.loopB = null;
+    this.clearAB();
     this.cc.load(null);
     let t = start ?? 0;
     const pos = v.pos ?? info.pos; // info is from the first time it was opened
@@ -341,6 +342,7 @@ class PlayerUI {
     this.search.hide();
     this.cc.load(null);
     this.detour = null;
+    this.looping = false; this.clearAB();
     this.similar.load(null);
     this.similar.untuck();
     this.engine.stop();
@@ -426,8 +428,48 @@ class PlayerUI {
   abLoop() {
     const t = this.v.currentTime;
     if (this.loopA == null) { this.loopA = t; this.osd(`A-B loop: A ${fmtTime(t)}`); }
-    else if (this.loopB == null) { this.loopB = Math.max(t, this.loopA + 0.2); this.osd("A-B loop on"); this.engine.seek(this.loopA); }
-    else { this.loopA = this.loopB = null; this.osd("A-B loop cleared"); }
+    else if (this.loopB == null) {
+      const a = Math.min(t, this.loopA), b = Math.max(t, this.loopA, a + 0.2);
+      this.loopA = a; this.loopB = b; this.inLoop = true;
+      this.osd(`A-B loop: ${fmtTime(a)} to ${fmtTime(b)}`);
+      this.engine.seek(a);
+      this.watchLoop();
+    } else { this.clearAB(); this.osd("A-B loop cleared"); }
+    this.drawLoop(); this.updateBadges();
+  }
+  clearAB() {
+    this.loopA = this.loopB = null; this.inLoop = false;
+    cancelAnimationFrame(this.loopFrame);
+    this.drawLoop();
+  }
+  // Checked on every screen refresh, because timeupdate only comes about four times a second.
+  watchLoop() {
+    cancelAnimationFrame(this.loopFrame);
+    this.loopFrame = requestAnimationFrame(() => { this.checkLoop(); if (this.loopB != null) this.watchLoop(); });
+  }
+  // Like mpv, only playing up to B loops. Seeking past it carries on from there.
+  checkLoop() {
+    if (this.inLoop && !this.v.seeking && !this.v.paused && this.v.currentTime >= this.loopB) this.engine.seek(this.loopA);
+  }
+  drawLoop() {
+    const m = this.$(".p-ab"), a = this.loopA, dur = this.duration;
+    m.hidden = a == null || !dur;
+    if (m.hidden) return;
+    m.style.left = `${(a / dur) * 100}%`;
+    m.style.width = `${(((this.loopB ?? a) - a) / dur) * 100}%`;
+  }
+  toggleLoop() {
+    this.looping = !this.looping;
+    this.osd(`Loop video: ${this.looping ? "yes" : "no"}`);
+    this.updateBadges();
+  }
+  // At the end of the video: go round again if a loop is on.
+  again() {
+    const ab = this.loopB != null && this.inLoop;
+    if (!ab && !this.looping) return false;
+    this.engine.seek(ab ? this.loopA : 0);
+    this.v.play().catch(() => {});
+    return true;
   }
   fullscreen() {
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "0"); }
@@ -443,6 +485,8 @@ class PlayerUI {
   updateBadges() {
     const b = [];
     if (this.speed !== 1) b.push(`${this.speed.toFixed(2)}×`);
+    if (this.loopB != null) b.push("A-B loop");
+    if (this.looping) b.push("Looping");
     if (this.deint) b.push("Deinterlaced");
     if (this.engine.mode === "transcode") b.push("Live transcode");
     else if (this.engine.mode === "copy") b.push("Remuxed");
@@ -476,15 +520,16 @@ class PlayerUI {
     if (!Number.isNaN(vol)) v.volume = vol;
     v.addEventListener("timeupdate", () => {
       this.drawBar(); this.saveProgress();
-      if (this.loopB != null && v.currentTime >= this.loopB) this.engine.seek(this.loopA);
+      this.checkLoop(); // for when the page is in the background and gets no screen refreshes
     });
+    v.addEventListener("seeking", () => { this.inLoop = this.loopB != null && v.currentTime < this.loopB; });
     v.addEventListener("progress", () => this.drawBar());
     v.addEventListener("play", () => { this.drawBar(); this.poke(); });
     v.addEventListener("pause", () => { this.drawBar(); this.poke(); this.saveProgress(true); });
     v.addEventListener("waiting", () => this.root.classList.add("loading"));
     v.addEventListener("playing", () => this.root.classList.remove("loading"));
     v.addEventListener("seeked", () => { this.root.classList.remove("loading"); this.drawBar(); });
-    v.addEventListener("ended", () => { this.saveProgress(true); if (!this.next(1)) this.close(); });
+    v.addEventListener("ended", () => { this.saveProgress(true); if (!this.again() && !this.next(1)) this.close(); });
     v.addEventListener("streamerror", () => this.osd("Playback error: try d, or Open in mpv"));
     v.addEventListener("error", () => {
       // A file the browser claimed it could play but couldn't: fall back to the server.
@@ -549,7 +594,8 @@ class PlayerUI {
       s: () => this.similar.toggle(), S: () => this.similar.toggle(),
       f: () => this.fullscreen(), F: () => this.fullscreen(),
       ">": () => this.next(1), "<": () => this.next(-1), Enter: () => this.next(1),
-      l: () => this.abLoop(),
+      l: () => this.abLoop(), L: () => this.toggleLoop(),
+      "?": () => this.api.showKeys(),
       o: () => this.osd(`${fmtTime(this.v.currentTime)} / ${fmtTime(this.duration)}  (${Math.round((this.v.currentTime / (this.duration || 1)) * 100)}%)`),
       b: () => this.api.back(), B: () => this.api.back(),
       q: () => this.close(), Q: () => this.close(),

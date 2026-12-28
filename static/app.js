@@ -343,14 +343,21 @@ function move(dir) {
   if (best) select(best);
 }
 
+function showKeys() {
+  $("#keysDlg").showModal();
+  if (player.open) $("#keysPlaying").scrollIntoView(); else $("#keysDlg").scrollTop = 0;
+}
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) {
+    if (e.key === "?" && $("#keysDlg").open) { e.preventDefault(); $("#keysDlg").close(); }
+    return;
+  }
   if (player.open) { player.key(e); return; }
-  if (document.querySelector("dialog[open]")) return;
   if (heroFull.key(e)) return;
   const inSearch = document.activeElement === q;
   const typing = inSearch || (document.activeElement && document.activeElement.tagName === "INPUT");
   if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); q.select(); return; }
-  if (e.key === "?" && !typing) { e.preventDefault(); $("#keysDlg").showModal(); return; }
+  if (e.key === "?" && !typing) { e.preventDefault(); showKeys(); return; }
   if (e.key === "Escape") { if (q.value) { setQuery(""); } else { q.blur(); } return; }
   if (e.key === "Enter") {
     e.preventDefault();
@@ -372,7 +379,7 @@ document.addEventListener("keydown", (e) => {
 q.addEventListener("input", onSearch);
 $("#brand").addEventListener("click", () => { state.heroId = null; setQuery(""); q.blur(); });
 $("#shuffleBtn").addEventListener("click", () => play(state.shown.map((v) => v.id), true));
-$("#keysBtn").addEventListener("click", () => $("#keysDlg").showModal());
+$("#keysBtn").addEventListener("click", () => showKeys());
 
 // ---------------------------------------------------------------- library dialog
 function renderFolders() {
@@ -458,6 +465,7 @@ let lastPlayed = null;
 const player = new PlayerUI({
   videoById: (id) => state.byId.get(id),
   hasMpv: () => state.mpv,
+  showKeys,
   search: (ts) => state.videos.filter((v) => matches(v, ts)),
   onProgress: (id, pos, dur) => { const v = state.byId.get(id); if (v) { v.pos = pos; lastPlayed = id; } },
   onOpen: (id) => trail.open(id),
@@ -536,7 +544,7 @@ async function load() {
 // Taken off the address once used, so going back doesn't open it again.
 function openHash() {
   if (location.hash === "#library") openLibrary();
-  else if (location.hash === "#keys" && !$("#keysDlg").open) $("#keysDlg").showModal();
+  else if (location.hash === "#keys" && !$("#keysDlg").open) showKeys();
   if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
 }
 window.addEventListener("hashchange", openHash);

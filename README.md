@@ -14,7 +14,8 @@ It runs entirely on your own machine. There's no account, no uploading and no tr
   and several words can go in any order.
 - **Plays almost anything.** mp4, mov, webm, mkv, avi, wmv, flv and more. What a browser
   can't play is converted on the fly, without changing your files.
-- **Keeps mpv's keys.** Step frame by frame, change speed, deinterlace, loop a section.
+- **Keeps mpv's keys.** Step frame by frame, change speed, deinterlace, loop a section or the
+  whole video.
 - **Previews on hover.** Rest the mouse on a poster and the real video plays, muted.
 - **Suggests similar videos** by what's in the picture, not by title.
 - **Captions speech and translates it to English**, even when the language changes
@@ -34,7 +35,7 @@ because the image model behind similar videos is included.
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.13.deb
+sudo apt-get install ./linux/home-reels-3.14.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your
@@ -74,11 +75,12 @@ Nothing keeps running in the background.
 | `←` `→` | Back / forward 5 seconds |
 | `>` `<` | Next / previous video |
 | `m` · `d` | Mute · deinterlace |
+| `l` · `L` | Loop a section (press at its start and end) · loop the whole video |
 | `v` | Captions |
 | `s` | Show or hide similar videos |
 | `f` | Fullscreen |
 
-Press `?` in the library for the rest.
+Press `?` at any time for the rest, even while a video is playing.
 
 ## Privacy
 
