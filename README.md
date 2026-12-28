@@ -1,45 +1,87 @@
 # Home Reels
 
-A private, Netflix-style home for the videos already on your computer. Browse your
-folders as rows of posters, type a few letters to find the one on the tip of your
-tongue, and play it right there with [mpv](https://mpv.io)'s keys.
+Home Reels is a private, Netflix-style home for the videos already on your computer. It
+turns your folders into rows of posters, finds a video from a few letters of its name, and
+plays it in your browser using the same keybindings as [mpv](https://mpv.io), a
+keyboard-driven video player.
 
-It runs entirely on your own machine. There's no account, no uploading and no tracking.
+Everything runs on your own machine, with no account, no cloud services, no uploads, and
+no tracking.
 
 ![The home page: a featured video above rows of posters](screenshots/home.png)
 
+## Why I built it
+
+I had a huge local archive of home videos from the last few decades, spread across
+countless nested folders on my computer. Finding one to play was a huge point of
+friction: navigating the sprawling directories by hand could take up to 5 minutes.
+
+Searching by name only went so far. Some of the videos still had the default titles they
+were saved with, like `MOV_0042.mp4`, which say nothing about what's in them. This is what
+motivated the idea for a video player that could locate and suggest videos by content
+similarity, based on the video frames themselves.
+
+Home Reels is my attempt to solve this locally, without any of my videos leaving my
+computer.
+
 ## What it does
 
-- **Finds things fast.** Just start typing. Search looks at file and folder names,
-  and several words can go in any order.
-- **Plays almost anything.** mp4, mov, webm, mkv, avi, wmv, flv and more. What a browser
-  can't play is converted on the fly, without changing your files.
-- **Keeps mpv's keys.** Step frame by frame, change speed, deinterlace, loop a section.
-- **Previews on hover.** Rest the mouse on a poster and the real video plays, muted.
-- **Suggests similar videos** by what's in the picture, not by title.
-- **Captions speech and translates it to English**, even when the language changes
-  partway through.
-- **Remembers where you stopped**, so you can pick a video up again later.
+- **It finds videos as you type.** Each word can match any part of a file or folder name,
+  in any order, so `lis 2009` finds `2009/Trip to Lisbon.mp4`. The full list is already
+  loaded in the page, so results update with every letter.
+- **It plays almost any video file.** Browsers only understand some video
+  formats, so playback modes are chosen dynamically and include: simply playing the file
+  as it is, remuxing it (playing the same video in a new container), or transcoding it
+  (re-encoding it live with ffmpeg). Home Reels picks the lightest one that works for
+  each file. That covers mp4, mov, webm, mkv, avi, wmv, flv and more, without changing the
+  original or saving a converted copy.
+- **It keeps mpv's keybindings.** I was already using mpv to watch these videos, so I kept
+  its keys for stepping through a video one frame at a time, changing the speed,
+  deinterlacing old footage and looping a section.
+- **It previews videos when you hover over them.** Rest the mouse on a poster and the real
+  video plays, muted. Previews are streamed from the original file, so only one small
+  poster is stored per video.
+- **It suggests similar videos** by comparing their frames, not their titles. The first
+  demo below shows how.
+- **It captions speech and translates it to English.** OpenAI's Whisper, a speech
+  recognition model, runs on your computer. It detects the language again for each stretch
+  of speech, so it can follow a video that switches languages partway through.
+- **It remembers where you stopped.** Your position is saved every few seconds, and
+  unfinished videos wait in a "Continue watching" row on the home page.
 
 ![The player, with similar videos in the sidebar](screenshots/player.png)
 
 ## See it in action
 
-**Similar videos.** A circuit board, a 3D printer, a coffee and a stir-fry each bring up
-their own kind first. The clips have plain numbers for names, so the matches come only
-from the pictures.
+**Similar videos.** As you can see, the videos in this demo are generically titled.
+Instead of relying on titles, Home Reels extracts frames locally and compares them as
+embeddings (numerical summaries of what's in each frame). That way, similar videos can
+still be found even when they lack the useful metadata needed for a targeted search.
 
 ![Opening four different clips, each with similar ones listed beside it](screenshots/similar-videos.gif)
 
-**Play these.** One switch turns the similar videos into a playlist.
+[CLIP](https://github.com/openai/CLIP), an image model that comes with Home Reels, turns
+up to 12 frames from each video into 512 numbers each. Frames that look alike get similar
+numbers. Home Reels first compares the overall look of every video, then compares the
+closest candidates frame by frame, so a shared scene counts wherever it appears. Each
+video is processed once, in the background, and only the numbers are kept (about 8 KB per
+video).
+
+**Playing similar videos in a row.** The "Play these" switch turns the similar videos into
+a playlist. The list normally changes with every video you open, but it holds still while
+the switch is on.
 
 ![Playing through a row of origami clips](screenshots/play-similar.gif)
 
-**mpv's keys.** Half speed, one frame at a time, deinterlace and mute.
+**Controlling playback with mpv's keybindings.** This clip is played at half speed, stepped
+through one frame at a time, deinterlaced and muted. Deinterlacing removes the comb-like
+lines that older camcorder footage can show on a modern screen, and ffmpeg does it live.
 
 ![A hummingbird slowed down and stepped frame by frame](screenshots/player-keys.gif)
 
-**Browsing.** Rest the mouse on a poster to preview it, or scroll through everything.
+**Browsing the library.** When you don't know what you're looking for, you can scroll
+through the rows and rest the mouse on any poster to preview it. The preview starts a
+fifth of the way in, or where you left off.
 
 ![Previewing posters and scrolling through the library](screenshots/library.gif)
 
@@ -47,8 +89,8 @@ The clips are by [these Flickr users](screenshots/CREDITS.md), shared under CC B
 
 ## Install
 
-You need Python 3 and [ffmpeg](https://ffmpeg.org). The download is about 100 MB,
-because the image model behind similar videos is included.
+You need Python 3 and [ffmpeg](https://ffmpeg.org), which reads and converts the videos.
+The download is about 100 MB, because the image model behind similar videos is included.
 
 ### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
 
@@ -76,62 +118,73 @@ opened, see [the Mac guide](macos/README.md#setup).
 
 ### Windows
 
-Windows hasn't been tested, and there's no Windows installer.
+I haven't tested Home Reels on Windows, and there's no Windows installer.
 
-### Then
+### First start
 
-Your browser opens Home Reels. Click **Add a folder…** and choose where your videos are.
+Home Reels opens in your browser. Click **Add a folder…** and choose where your videos
+are. Nested folders are included, and you can add more than one.
 
-A terminal window opens too, and it stays open while Home Reels runs. To turn
-everything off, close that window, close the browser tab or press the power button.
-Nothing keeps running in the background.
+A terminal window also opens, and it stays open while Home Reels runs. To turn everything
+off, close that window or press the power button on the page. If you only close the browser
+tab, Home Reels stops by itself about a minute later.
 
-## The keys to know
+## Keybindings
+
+These are the ones you'll use most while a video is playing. All of them match mpv's
+defaults except `s`, which mpv uses for screenshots. Press `?` in the library for the full
+list.
 
 | Key | What it does |
 |---|---|
-| `Space` | Pause |
-| `.` `,` | One frame forward / back |
-| `[` `]` | Slower / faster (`Backspace` resets) |
-| `←` `→` | Back / forward 5 seconds |
-| `>` `<` | Next / previous video |
-| `m` · `d` | Mute · deinterlace |
-| `v` | Captions |
+| `Space` | Pause or resume |
+| `.` `,` | Step one frame forward / back |
+| `[` `]` | Play slower / faster (`Backspace` returns to normal speed) |
+| `←` `→` | Jump back / forward 5 seconds |
+| `>` `<` | Go to the next / previous video |
+| `m` | Mute or unmute |
+| `d` | Turn deinterlacing on or off |
+| `v` | Turn captions on or off |
 | `s` | Show or hide similar videos |
-| `f` | Fullscreen |
-
-Press `?` in the library for the rest.
+| `f` | Enter or leave full screen |
 
 ## Privacy
 
-- **Only your computer can reach it.** It listens on `127.0.0.1`, not on your network,
-  and it blocks requests from other websites.
-- **It makes one kind of outside request, and only if you ask.** The first time you use
-  captions, it offers to download the speech model (0.9 GB). After that, captions work
-  offline.
+- **Only your computer can reach it.** It listens on `127.0.0.1`, the address a computer
+  uses to talk to itself, so nothing else on your network can connect. A new secret key at
+  each launch keeps other websites you visit from using it.
+- **It only goes online if you ask.** Captions need a one-time download of the speech
+  model and its engine (0.9 GB), and each file is checked against a known fingerprint (a
+  SHA-256 hash). After that, captions work offline.
 - **Your videos are never changed, copied or uploaded.** It saves small posters, your
-  folder list, your watch history, any captions you make and a few numbers for finding
+  folder list, your watch history, any captions you make and the embeddings used to find
   similar videos. All of that stays in one folder you can delete.
 
 The [Mac guide](macos/README.md#privacy-and-security) explains the protections in detail.
 
 ## Good to know
 
-- Captions are made by a machine, so expect mistakes, especially with names, singing and
-  people talking over each other. Translation is into English only.
+- Captions are made by a speech model, so expect mistakes, especially with names, singing
+  and people talking over each other. English is the only language it can translate into.
+- Similar videos are a best guess. With the 79 demo clips, covering 19 subjects, the top
+  suggestion was the same subject for 73 of them. The misses included a piano matched with
+  a guitar, and a flower matched with a butterfly on flowers.
 - Similar videos need macOS 13.4 or later, or 64-bit Intel or AMD Linux. Everything else
   works without them.
-- Older formats such as avi and wmv use some processor time while they play.
+- Older formats such as avi and wmv use more of your processor, because they have to be
+  transcoded live.
 
 ## More
 
-- Full guides: [Mac](macos/README.md) · [Linux](linux/README.md)
-- [How the history of this repository was made](HISTORY.md)
+- The full guides for [Mac](macos/README.md) and [Linux](linux/README.md) cover setup
+  and explain each feature in more detail.
+- [HISTORY.md](HISTORY.md) explains how the history of this repository was made.
 
-Home Reels itself is plain Python and JavaScript, with no packages to install for the
-basics. It relies on [ffmpeg](https://ffmpeg.org) for video, OpenAI's
-[CLIP](https://github.com/openai/CLIP) and [ONNX Runtime](https://onnxruntime.ai) for
-similar videos, and [Whisper](https://github.com/openai/whisper) through
+Home Reels itself is plain Python and JavaScript, so the basics don't need any extra
+packages. It relies on [ffmpeg](https://ffmpeg.org) for video,
+[CLIP](https://github.com/openai/CLIP) and [ONNX Runtime](https://onnxruntime.ai) (the
+engine that runs CLIP) for similar videos, and
+[Whisper](https://github.com/openai/whisper) through
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for captions.
 
 ## License
