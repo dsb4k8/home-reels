@@ -35,6 +35,9 @@ class SimilarBar {
     if (!this.on) this.quiet(); else if (!this.p.detour) this.ask();
     if (this.box.contains(document.activeElement)) document.activeElement.blur();
   }
+  // Out of the way for now, so the picture keeps its size. untuck: as you last had it.
+  tuck() { this.on = false; this.apply(); }
+  untuck() { this.on = localStorage.getItem("hs-similar") !== "0"; this.apply(); }
   quiet() { clearTimeout(this.timer); this.turn++; this.preview.stop(); }
 
   // On: the list as it stands becomes the playlist and stays put. Off: next and
@@ -68,6 +71,19 @@ class SimilarBar {
       c.classList.toggle("now", now);
       if (now) { c.setAttribute("aria-current", "true"); c.scrollIntoView({ block: "nearest" }); } else c.removeAttribute("aria-current");
     }
+  }
+
+  // For coming back to a video: the same list, at the same spot.
+  snapshot() {
+    return { auto: this.auto, ids: [...this.list.children].map((c) => c.dataset.id), scroll: this.list.scrollTop };
+  }
+  restore(s) {
+    this.auto = s.auto;
+    this.autoBtn.setAttribute("aria-checked", s.auto);
+    if (this.p.detour) { this.quiet(); this.note.textContent = ""; }
+    if (s.ids.length) this.fill(s.ids);
+    this.mark();
+    this.list.scrollTop = s.scroll;
   }
 
   load(id) {
@@ -104,10 +120,14 @@ class SimilarBar {
     }[d.state] || "";
     const key = d.ids.join();
     if (d.state !== "ready" || key === this.shown || (this.shown && this.list.matches(":hover"))) return; // don't move things under the mouse
-    this.shown = key;
-    this.preview.stop();
-    this.list.replaceChildren(...d.ids.map((id) => this.p.api.videoById(id)).filter(Boolean).map((v) => this.item(v)));
+    this.fill(d.ids);
     if (this.auto && this.list.children.length) this.begin();
+  }
+
+  fill(ids) {
+    this.shown = ids.join();
+    this.preview.stop();
+    this.list.replaceChildren(...ids.map((id) => this.p.api.videoById(id)).filter(Boolean).map((v) => this.item(v)));
   }
 
   item(v) {

@@ -12,6 +12,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html { overscroll-behavior-y: none; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif; }
 button, input { font: inherit; color: inherit; }
@@ -22,7 +23,9 @@ code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--a
 
 /* ---- top bar ---- */
 .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px;
-  padding: 14px 36px; background: linear-gradient(var(--bg) 60%, rgba(15,15,18,0)); }
+  padding: 14px 36px; transition: opacity .35s; }
+.topbar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(var(--bg) 60%, rgba(15,15,18,0)); transition: opacity .42s; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 18px; letter-spacing: .2px;
   cursor: pointer; white-space: nowrap; }
 .brand svg { width: 26px; height: 26px; color: var(--accent); }
@@ -52,9 +55,9 @@ main { padding: 0 0 60px; }
 
 /* ---- hero ---- */
 .hero { position: relative; height: 46vh; min-height: 300px; max-height: 520px; margin: -68px 0 8px; overflow: hidden; }
-.hero-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: saturate(1.1);
-  transform: scale(1.03); }
-.hero::after { content: ""; position: absolute; inset: 0;
+.hero-bg { position: absolute; inset: 0; background: var(--poster) center / cover; }
+.hero-stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.hero-stage::after { content: ""; position: absolute; inset: 0; transition: opacity .42s;
   background: linear-gradient(90deg, rgba(15,15,18,.92) 0%, rgba(15,15,18,.55) 45%, rgba(15,15,18,0) 75%),
               linear-gradient(0deg, var(--bg) 0%, rgba(15,15,18,0) 45%); }
 .hero-body { position: absolute; z-index: 1; left: 36px; bottom: 46px; max-width: 560px; }
@@ -72,7 +75,7 @@ main { padding: 0 0 60px; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 6px 36px 14px; scroll-padding: 0 36px;
   scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
-.strip .card { flex: 0 0 var(--card-w); }
+.strip .card { flex: 0 0 var(--card-w); min-width: 0; } /* or a long title would stretch its poster */
 
 .grid-head { display: flex; align-items: center; gap: 14px; padding: 16px 36px 4px; }
 .grid-head h2 { margin: 0; font-size: 18px; }
@@ -180,18 +183,57 @@ video.preview.on { opacity: 1; }
 .thumb .prog i { display: block; height: 100%; background: var(--accent); }
 .thumb .seen { position: absolute; left: 6px; bottom: 6px; width: 22px; height: 22px; border-radius: 50%;
   background: rgba(0,0,0,.7); display: grid; place-items: center; font-size: 12px; color: #8fe39b; }
-.hero-bg video.preview { z-index: 0; }
+.hero-bg video.preview { z-index: 0; inset: var(--y, 0px) var(--x, 0px); width: calc(100% - 2 * var(--x, 0px));
+  height: calc(100% - 2 * var(--y, 0px)); }
+
+/* ---- the top video filling the window ---- */
+body.hero-full { overflow: hidden; }
+.hero-stage.lifted { --grow: .42s cubic-bezier(.3, .7, .2, 1); position: fixed; inset: 0 0 auto; z-index: 15;
+  transition: top var(--grow), height var(--grow); }
+.lifted .hero-bg video.preview { transition: opacity .25s, inset var(--grow), width var(--grow), height var(--grow); }
+/* A video that doesn't suit the window: whole, over its own poster, blurred. */
+.hero-bg::before { content: ""; position: absolute; inset: 0; opacity: 0; background: rgba(8,8,10,.7);
+  -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
+.lifted .hero-bg::before { transition: opacity .42s, background-color .42s; }
+.hero-bg.whole::before { opacity: 1; }
+.hero-bg.whole::after { content: ""; position: absolute; inset: 0; background: var(--poster) center / contain no-repeat; }
+.hero-bg.whole video.preview { z-index: 1; }
+.lifted .hero-body { transition: opacity .35s; }
+.hero-stage { cursor: pointer; }
+.hero-stage.full::after { opacity: .6; }
+body:has(.hero-stage.full) .topbar::before { opacity: .45; }
+.hero-rest .topbar, .hero-rest .hero-body { opacity: 0; pointer-events: none; }
+.hero-rest .hero-stage.full { cursor: none; }
+.hero-rest .hero-stage.full::after { opacity: 0; }
+/* Handing over to the player: the picture alone, on black. */
+.hero-hold .topbar, .hero-hold .hero-body, .hero-hold .hero-stage.full::after { opacity: 0; pointer-events: none; }
+.hero-hold .hero-bg::before { background-color: #000; }
+@media (prefers-reduced-motion: reduce) { .hero-stage.lifted, .lifted .hero-bg, .lifted .hero-bg video.preview { transition: none; } }
 
 /* ---- player ---- */
-body.playing { overflow: hidden; }
+body.playing, body.settling { overflow: hidden; }
 .player { --side: 0px; position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; user-select: none; }
 .player[hidden] { display: none; }
 .player > video { position: absolute; left: 0; top: 0; width: calc(100% - var(--side)); height: 100%; object-fit: contain; background: #000; }
 .player.idle { cursor: none; }
+.player.widening > video { transition: width .42s cubic-bezier(.3, .7, .2, 1); }
+/* On the way in, the page's own copy of the video shows until this one is in step. */
+.player.arriving { background: none; }
+.player.arriving > video { opacity: 0; background: none; }
+.player.arriving.showing > video { opacity: 1; transition: opacity .3s; }
+.player.arriving > :not(video) { opacity: 0 !important; }
+/* On the way out, only the picture is left, over the page. */
+.player.leaving > :not(video) { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.player.clear { background-color: transparent; transition: background-color .3s; }
+.player.clear > video { background: none; }
 .p-top, .p-bottom { position: absolute; left: 0; right: var(--side); padding: 18px 28px; transition: opacity .25s; }
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
 .p-top { z-index: 3; top: 0; display: flex; align-items: center; gap: 14px; background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0)); }
 .p-head { min-width: 0; }
+.p-top .p-back { flex: 0 1 auto; min-width: 88px; max-width: 280px; }
+.p-back[hidden] { display: none; }
+.p-back svg { flex: none; }
+.p-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-sub { color: #bbb; font-size: 13px; }
 .p-badges { margin-left: auto; color: var(--accent-2); font-size: 13px; font-weight: 600; white-space: nowrap; }

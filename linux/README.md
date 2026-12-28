@@ -4,13 +4,13 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-reels-3.8.1.deb**: build it from this repository with
+1. Get **home-reels-3.14.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-reels-3.8.1.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.14.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio
@@ -56,6 +56,31 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
   can't keep up, it switches to a smaller, less accurate model by itself.
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
+
+## The top video
+
+The video at the top of the page is a random pick, playing without sound. When the page
+is at its top, scroll up and it grows to fill the window, still muted. The top
+bar stays there and fades with the title when the mouse rests; moving the mouse brings
+both back.
+
+- **Click it**, at either size, to open it in full screen, from the moment on screen. The player keeps
+  its own mute setting. The **Play** button starts where you last left it instead.
+  The picture carries straight on, so the similar videos stay closed until you press `s`.
+- **Scroll down or press `Esc`** to go back to the page.
+- A video of a very different shape, such as an upright phone video, is shown whole
+  rather than cropped.
+
+## Scroll up to go in, down to come out
+
+Keep scrolling down over a video and it glides back to its place on the page. A small
+scroll only shrinks it a little, and it eases back when you stop. Your spot is saved.
+Over the similar videos, scrolling moves the list.
+
+Scroll up over a video to go full screen; if it already is, nothing happens. The similar
+videos close so the picture has all the room, and `s` brings them back. Browsers only
+allow full screen shortly after a click or a key press. If it's been longer, the video
+fills the window and offers "Click for full screen".
 
 ## Similar videos
 

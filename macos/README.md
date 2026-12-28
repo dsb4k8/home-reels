@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.8.1 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.14 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -122,6 +122,31 @@ Press **CC** in the player (or `v`). Two small buttons appear next to it:
 - It's machine transcription: expect mistakes, above all with names, very short
   phrases, singing, and people talking over each other.
 
+## The top video
+
+The video at the top of the page is a random pick, playing without sound. When the page
+is at its top, scroll up and it grows to fill the window, still muted. The top
+bar stays there and fades with the title when the mouse rests; moving the mouse brings
+both back.
+
+- **Click it**, at either size, to open it in full screen, from the moment on screen. The player keeps
+  its own mute setting. The **Play** button starts where you last left it instead.
+  The picture carries straight on, so the similar videos stay closed until you press `s`.
+- **Scroll down or press `Esc`** to go back to the page.
+- A video of a very different shape, such as an upright phone video, is shown whole
+  rather than cropped.
+
+## Scroll up to go in, down to come out
+
+Keep scrolling down over a video and it glides back to its place on the page. A small
+scroll only shrinks it a little, and it eases back when you stop. Your spot is saved.
+Over the similar videos, scrolling moves the list.
+
+Scroll up over a video to go full screen; if it already is, nothing happens. The similar
+videos close so the picture has all the room, and `s` brings them back. Browsers only
+allow full screen shortly after a click or a key press. If it's been longer, the video
+fills the window and offers "Click for full screen".
+
 ## Similar videos
 
 The sidebar next to the video lists what looks most like it. `s`, the button in
@@ -189,6 +214,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `Enter` / `Shift`+`Enter` | Play the selected title / shuffle everything shown |
 | Arrow keys | Move between titles |
 | Hover | Muted preview of the real video (resumes where you left off) |
+| Scroll up at the top | The top video fills the window, muted. Click it for full screen; scroll down or `Esc` to go back |
 | `W` · `R` | Toggle watched · show in Finder |
 | `Esc` | Clear search |
 
@@ -204,11 +230,12 @@ new spot in well under a second. If a file won't play in the browser,
 | `>` `<` / `Enter` | Next / previous in the list you started from |
 | `s` · `a` | Show / hide similar videos · play them next |
 | `Ctrl`/`⌘`+`F` | Search without leaving the video |
+| `b` / browser Back | Back to the video you came from, where you left it |
 | `l` | A-B loop: press at the start, at the end, and again to clear it |
 | `L` | Loop the whole video, until you press it again or close the player |
 | `o` · `?` | Show position · show the list of keys |
 | `f` · `q` / `Esc` | Fullscreen · close |
-| Mouse | Click pause, double-click fullscreen, scroll to seek 10 s |
+| Mouse | Click pause, double-click fullscreen, scroll up for fullscreen, keep scrolling down to go back to the page |
 
 Watch history: titles you stop partway show up in **Continue watching** and
 resume where you left off. Past about 92% they're marked watched (✓).

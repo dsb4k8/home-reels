@@ -20,7 +20,7 @@ const MSE = window.MediaSource || window.ManagedMediaSource;
 class Engine {
   constructor(video, slot) {
     this.v = video; this.slot = slot;
-    this.gen = 0; this.info = null; this.mode = null; this.deint = false; this.preview = false;
+    this.gen = 0; this.info = null; this.mode = null; this.deint = false; this.preview = false; this.silent = false;
     this.ms = null; this.sb = null; this.ctrl = null; this.url = null; this.ended = false;
   }
 
@@ -33,14 +33,14 @@ class Engine {
   }
   mime(info, mode) {
     const v = mode === "copy" ? info.copy : "avc1.640033";
-    const audio = info.acodec && !this.preview;
+    const audio = info.acodec && !this.preview && !this.silent;
     return `video/mp4; codecs="${v}${audio ? ", mp4a.40.2" : ""}"`;
   }
 
-  async load(info, { start = 0, deint = false, preview = false } = {}) {
+  async load(info, { start = 0, deint = false, preview = false, silent = false } = {}) {
     this.stop();
     const gen = this.gen;
-    this.info = info; this.deint = deint; this.preview = preview;
+    this.info = info; this.deint = deint; this.preview = preview; this.silent = silent;
     this.mode = this.pickMode(info, deint);
     if (this.mode === "direct") {
       this.v.src = `/media/${info.id}`;
@@ -100,6 +100,18 @@ class Engine {
     this.pump(t, gen);
   }
 
+  // Converted video can begin a frame or two after the spot asked for, and some
+  // browsers wait for ever at such a gap.
+  stepIn(t) {
+    const b = this.v.buffered, now = this.v.currentTime;
+    if (Math.abs(now - t) > 0.01) return;
+    for (let i = 0; i < b.length; i++) {
+      if (b.end(i) <= now) continue;
+      if (b.start(i) > now && b.start(i) - now < 0.5) this.v.currentTime = b.start(i) + 0.001;
+      return;
+    }
+  }
+
   async idle() { while (this.sb && this.sb.updating) await waitEvent(this.sb, "updateend"); }
 
   async append(chunk, gen) {
@@ -139,7 +151,8 @@ class Engine {
     this.ctrl = ctrl;
     const q = new URLSearchParams({ t: t.toFixed(3), mode: this.mode, slot: this.slot });
     if (this.deint) q.set("deint", "1");
-    if (this.preview) { q.set("preview", "1"); q.set("audio", "0"); }
+    if (this.preview) q.set("preview", "1");
+    if (this.preview || this.silent) q.set("audio", "0");
     let res;
     try {
       res = await fetch(`/stream/${this.info.id}?${q}`, { signal: ctrl.signal });
@@ -156,6 +169,7 @@ class Engine {
         const { value, done } = await reader.read();
         if (done) break;
         await this.append(value, gen);
+        if (gen === this.gen) this.stepIn(t);
       }
       if (gen === this.gen && !this.preview) {
         await this.idle();
@@ -175,7 +189,7 @@ const SPEED_STEP = 1.1;
 
 class PlayerUI {
   constructor(api) {
-    this.api = api; // { videoById(id), onClose(), onProgress() }
+    this.api = api; // { videoById(id), onOpen(id), onMove(id), onLeave(), onClose(), onProgress() }
     this.root = document.getElementById("player");
     this.v = this.root.querySelector("video");
     this.engine = new Engine(this.v, "player");
@@ -191,6 +205,7 @@ class PlayerUI {
     this.cc = new Captions(this);
     this.similar = new SimilarBar(this);
     this.search = new PlayerSearch(this);
+    this.glide = new Glide(this);
     this.bind();
   }
 
@@ -198,19 +213,48 @@ class PlayerUI {
   get id() { return this.queue[this.index]; }
   get duration() { return this.engine.duration; }
 
-  async play(ids, index = 0, { resume = true } = {}) {
+  // start: where to begin, instead of where it was left. full: go to full screen,
+  // whatever was used last time.
+  async play(ids, index = 0, { resume = true, start = null, full = false } = {}) {
     this.queue = ids; this.index = index; this.detour = null; this.guest = false;
+    this.reveal(full);
+    await this.loadCurrent(resume, start);
+  }
+  reveal(full = false) {
     if (!this.open) {
       this.root.hidden = false;
+      this.shownAt = performance.now();
       document.body.classList.add("playing");
-      if (this.root.requestFullscreen && localStorage.getItem("hs-fullscreen") === "1") this.root.requestFullscreen().catch(() => {});
+      // The whole page rather than the player alone, so the page can show through on the way in and out.
+      const page = document.documentElement;
+      this.goingFull = page.requestFullscreen && (full || localStorage.getItem("hs-fullscreen") === "1") ? page.requestFullscreen().catch(() => {}) : null;
     }
-    await this.loadCurrent(resume);
+  }
+
+  // Everything needed to come back to this video as it is now.
+  snapshot() {
+    const here = this.info && this.info.id === this.id && this.v.readyState > 0;
+    return {
+      queue: [...this.queue], index: this.index, detour: this.detour, guest: this.guest,
+      t: this.switching ? this.switching.t : here ? this.v.currentTime : null,
+      similar: this.similar.snapshot(),
+    };
+  }
+  restore(s) {
+    this.search.hide();
+    this.queue = [...s.queue]; this.index = s.index; this.detour = s.detour; this.guest = s.guest;
+    this.reveal();
+    this.loadCurrent(true, s.t);
+    this.similar.restore(s.similar);
   }
 
   // A pick from the sidebar slots in right after this one, so "previous" comes
   // back here and "next" carries on through the list.
   playNow(id) {
+    if (id !== this.id) this.api.onOpen(id);
+    this.slotIn(id);
+  }
+  slotIn(id) {
     if (this.detour) { this.index = this.queue.indexOf(id, 1); this.loadCurrent(); return; }
     this.queue = [...this.queue];
     this.guest = false;
@@ -221,8 +265,9 @@ class PlayerUI {
   // A pick from the search. While the similar list is playing, one that isn't in it
   // goes back to the normal list first.
   playFound(id) {
+    this.api.onOpen(id);
     if (this.detour && !this.queue.includes(id, 1)) this.similar.setAuto(false);
-    this.playNow(id);
+    this.slotIn(id);
   }
 
   // Play the similar list after this video, instead of what was coming.
@@ -261,22 +306,24 @@ class PlayerUI {
   async loadCurrent(resume = true, start = null) {
     const id = this.id;
     this.saveProgress(true);
+    this.api.onMove(id);
     let info;
     const v = this.api.videoById(id) || {};
     this.$(".p-title").textContent = v.name || "";
     this.updateSpot();
     this.similar.load(id);
-    try { info = await probe(id); } catch (_) { this.osd("Couldn't read this file"); return; }
+    try { info = await probe(id); } catch (_) { this.glide.stop(); this.osd("Couldn't read this file"); return; }
     if (id !== this.id || !this.open) return;
     this.info = info;
     this.$(".p-mpv").hidden = !this.api.hasMpv();
     this.clearAB();
     this.cc.load(null);
     let t = start ?? 0;
-    if (start == null && resume && info.pos > 15 && info.pos < info.duration * 0.95) t = info.pos;
+    const pos = v.pos ?? info.pos; // info is from the first time it was opened
+    if (start == null && resume && pos > 15 && pos < info.duration * 0.95) t = pos;
     await this.engine.load(info, { start: t, deint: this.deint });
     this.v.playbackRate = this.speed;
-    this.v.play().catch(() => {});
+    if (this.glide.phase === "in") this.glide.meet(); else this.v.play().catch(() => {});
     if (t > 0 && start == null) this.osd(`Resuming at ${fmtTime(t)}`);
     else if (info.interlaced && !this.deint) this.osd("Interlaced: press d to deinterlace");
     fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, start: true }) });
@@ -285,19 +332,32 @@ class PlayerUI {
     this.poke();
   }
 
-  close() {
+  // arrived: the browser's Back button already took us to the library
+  // settled: the page behind is up to date and showing already
+  close(arrived = false, settled = false) {
     if (!this.open) return;
+    this.glide.stop();
+    if (!arrived) this.api.onLeave();
     this.saveProgress(true);
     this.search.hide();
     this.cc.load(null);
     this.detour = null;
     this.looping = false; this.clearAB();
     this.similar.load(null);
+    this.similar.untuck();
     this.engine.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.root.hidden = true;
+    this.root.classList.remove("idle");
     document.body.classList.remove("playing");
-    this.api.onClose();
+    this.api.onClose(settled);
+  }
+
+  // Save the spot and wait until it's stored.
+  saveNow() {
+    const pos = this.v.currentTime || 0, dur = this.duration;
+    if (!this.info || !dur || pos < 1) return null;
+    return fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: this.info.id, pos, dur }) });
   }
 
   saveProgress(force = false) {
@@ -314,10 +374,10 @@ class PlayerUI {
   }
 
   // ---- mpv-style controls ------------------------------------------------
-  osd(text) {
+  osd(text, ms = 1400) {
     const o = this.$(".p-osd");
-    o.textContent = text; o.classList.add("show");
-    clearTimeout(this.osdTimer); this.osdTimer = setTimeout(() => o.classList.remove("show"), 1400);
+    o.textContent = text; o.classList.toggle("show", !!text);
+    clearTimeout(this.osdTimer); this.osdTimer = setTimeout(() => o.classList.remove("show"), ms);
   }
   togglePause() { if (this.v.paused) { this.v.play().catch(() => {}); } else { this.v.pause(); } }
   seekBy(d) { const t = this.v.currentTime + d; this.engine.seek(t); this.osd(`${fmtTime(Math.max(0, t))} / ${fmtTime(this.duration)}`); }
@@ -413,7 +473,7 @@ class PlayerUI {
   }
   fullscreen() {
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "0"); }
-    else { this.root.requestFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "1"); }
+    else { document.documentElement.requestFullscreen().catch(() => {}); localStorage.setItem("hs-fullscreen", "1"); }
   }
   openInMpv() {
     const t = this.v.currentTime;
@@ -436,6 +496,7 @@ class PlayerUI {
   }
 
   poke() {
+    if (this.glide.phase) return;
     this.root.classList.remove("idle");
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => { if (!this.v.paused && !this.dragging && !this.cc.asking && !this.search.open) this.root.classList.add("idle"); }, 2200);
@@ -477,10 +538,12 @@ class PlayerUI {
         this.engine.load(this.info, { start: this.v.currentTime || 0, deint: this.deint }).then(() => v.play().catch(() => {}));
       }
     });
-    v.addEventListener("click", () => this.togglePause());
-    v.addEventListener("dblclick", () => this.fullscreen());
+    // The second half of a double click that opened the player isn't meant for it.
+    const settled = () => performance.now() - this.shownAt > 500 && !this.glide.phase;
+    v.addEventListener("click", () => { if (settled() && !this.glide.click()) this.togglePause(); });
+    v.addEventListener("dblclick", () => { if (settled()) this.fullscreen(); });
     this.root.addEventListener("mousemove", () => this.poke());
-    this.root.addEventListener("wheel", (e) => { e.preventDefault(); this.seekBy(e.deltaY < 0 ? 10 : -10); }, { passive: false });
+    this.root.addEventListener("wheel", (e) => { e.preventDefault(); this.glide.wheel(e); }, { passive: false });
 
     const bar = this.$(".p-bar");
     const at = (e) => { const r = bar.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * this.duration; };
@@ -510,6 +573,7 @@ class PlayerUI {
   key(e) {
     if (!this.open) return false;
     const k = e.key, shift = e.shiftKey;
+    if (this.glide.phase === "out") { e.preventDefault(); return true; } // already on its way back
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !shift && k.toLowerCase() === "f") { e.preventDefault(); this.search.show(); return true; }
     if (this.search.open) { this.search.key(e); return true; }
     // A sidebar title reached with Tab: Enter and space press it.
@@ -533,12 +597,14 @@ class PlayerUI {
       l: () => this.abLoop(), L: () => this.toggleLoop(),
       "?": () => this.api.showKeys(),
       o: () => this.osd(`${fmtTime(this.v.currentTime)} / ${fmtTime(this.duration)}  (${Math.round((this.v.currentTime / (this.duration || 1)) * 100)}%)`),
+      b: () => this.api.back(), B: () => this.api.back(),
       q: () => this.close(), Q: () => this.close(),
       Escape: () => { if (document.fullscreenElement) document.exitFullscreen(); else this.close(); },
     };
     const fn = map[k];
     if (!fn || e.metaKey || e.ctrlKey || e.altKey) return false;
     e.preventDefault();
+    if (this.glide.phase === "in") { this.glide.stop(); this.v.play().catch(() => {}); }
     fn();
     this.poke();
     return true;
@@ -550,31 +616,68 @@ class PlayerUI {
 class Previewer {
   constructor(slot = "preview", delay = 350) {
     this.slot = slot; this.delay = delay;
-    this.v = document.createElement("video");
-    this.v.muted = true; this.v.playsInline = true; this.v.loop = false;
-    this.v.className = "preview";
-    this.engine = new Engine(this.v, slot);
-    this.target = null; this.timer = null;
-    this.v.addEventListener("playing", () => this.v.classList.add("on"));
+    this.target = null; this.timer = null; this.begin = null;
+    this.next = null; // the full-quality one, while it's getting ready
+    Object.assign(this, this.make());
   }
-  start(host, id, frac = 0.2) {
+  make() {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.loop = false;
+    v.className = "preview";
+    v.addEventListener("playing", () => v.classList.add("on"));
+    return { v, engine: new Engine(v, this.slot) };
+  }
+  // at: start from this moment, and right away.
+  start(host, id, frac = 0.2, at = null) {
     if (this.target === host) return;
     this.stop();
     this.target = host;
-    this.timer = setTimeout(async () => {
+    this.begin = async () => {
+      clearTimeout(this.timer);
+      this.begin = null;
       let info;
       try { info = await probe(id); } catch (_) { return; }
       if (this.target !== host || !info.duration) return;
       host.append(this.v);
-      await this.engine.load(info, { start: info.duration * frac, preview: true });
+      await this.engine.load(info, { start: at ?? info.duration * frac, preview: true });
       if (this.target !== host) return;
       this.v.play().catch(() => {});
-    }, this.delay);
+      if (this.sharp) this.sharpen();
+    };
+    if (at == null) this.timer = setTimeout(this.begin, this.delay); else this.begin();
   }
+  // Shown large and for longer: a streamed preview is small and stops after 40 seconds,
+  // so swap in the whole video at full quality, still without sound, once it's playing.
+  async sharpen() {
+    this.sharp = true;
+    if (this.begin) { this.begin(); return; }
+    this.v.onended = () => { this.engine.seek(0); this.v.play().catch(() => {}); };
+    const { info, mode } = this.engine, host = this.target;
+    if (!host || !info || mode === "direct" || !this.engine.preview || this.next) return;
+    const old = { v: this.v, engine: this.engine }, next = this.make();
+    this.next = next;
+    host.append(next.v);
+    const ready = waitEvent(next.v, "canplay");
+    await next.engine.load(info, { start: old.v.currentTime, silent: true });
+    await ready;
+    if (this.next !== next) return;
+    if (next.engine.inBuffer(old.v.currentTime)) next.v.currentTime = old.v.currentTime;
+    next.v.play().catch(() => {});
+    await waitEvent(next.v, "playing");
+    if (this.next !== next) return;
+    this.next = null;
+    Object.assign(this, next);
+    this.v.onended = old.v.onended;
+    setTimeout(() => { old.engine.stop(); old.v.remove(); }, 300); // after the fade
+  }
+  // The moment on screen, or null if nothing is playing yet.
+  get time() { return this.v.classList.contains("on") ? this.v.currentTime : null; }
   stop() {
     clearTimeout(this.timer);
-    this.target = null;
+    this.target = null; this.begin = null; this.sharp = false;
+    if (this.next) { this.next.engine.stop(); this.next.v.remove(); this.next = null; }
     this.v.classList.remove("on");
+    this.v.onended = null;
     this.engine.stop();
     this.v.remove();
   }

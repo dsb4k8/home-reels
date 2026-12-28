@@ -50,6 +50,7 @@
   <div class="p-osd"></div>
   <div class="p-top">
     <button class="p-close btn ghost icon" title="Close (q)">✕</button>
+    <button class="p-back btn ghost" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button>
     <div class="p-head"><div class="p-title"></div><div class="p-sub"></div></div>
     <div class="p-badges"></div>
     <div class="p-find">
@@ -113,6 +114,7 @@
     <dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>Move between titles</dd>
     <dt><kbd>W</kbd> · <kbd>R</kbd></dt><dd>Toggle watched · show the file in its folder</dd>
     <dt><kbd>Esc</kbd></dt><dd>Clear search</dd>
+    <dt>Scroll up at the top</dt><dd>The top video fills the window, muted. Click it for full screen; scroll down or <kbd>Esc</kbd> to go back</dd>
   </dl>
   <h3 id="keysPlaying">While playing (mpv's keys)</h3>
   <dl class="keys">
@@ -124,6 +126,7 @@
     <dt><kbd>m</kbd> · <kbd>9</kbd> <kbd>0</kbd></dt><dd>Mute · volume down / up</dd>
     <dt><kbd>←</kbd> <kbd>→</kbd> · <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Seek 5 s · 1 min (hold <kbd>Shift</kbd> for 1 s / 5 s)</dd>
     <dt><kbd>&gt;</kbd> <kbd>&lt;</kbd> · <kbd>Enter</kbd></dt><dd>Next / previous video on the page you started from</dd>
+    <dt><kbd>b</kbd> or the browser's Back</dt><dd>Back to the video you came from, where you left it</dd>
     <dt><kbd>l</kbd></dt><dd>Loop a section: press at the start, at the end, and again to stop</dd>
     <dt><kbd>L</kbd> · <kbd>o</kbd></dt><dd>Loop the whole video · show position</dd>
     <dt><kbd>s</kbd></dt><dd>Show / hide similar videos</dd>
@@ -132,13 +135,16 @@
     <dt><kbd>f</kbd> · <kbd>q</kbd></dt><dd>Fullscreen · close</dd>
     <dt><kbd>?</kbd></dt><dd>Show / hide this list</dd>
   </dl>
-  <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll to seek 10 s.</p>
+  <p class="muted">Mouse: click to pause, double-click for fullscreen, scroll up for fullscreen, keep scrolling down to go back to the page.</p>
 </dialog>
 
 <script src="/static/captions.js"></script>
 <script src="/static/similar.js"></script>
 <script src="/static/search.js"></script>
+<script src="/static/glide.js"></script>
 <script src="/static/player.js"></script>
+<script src="/static/trail.js"></script>
+<script src="/static/hero.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
