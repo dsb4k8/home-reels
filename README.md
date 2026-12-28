@@ -61,11 +61,12 @@ still be found even when they lack the useful metadata needed for a targeted sea
 ![Opening four different clips, each with similar ones listed beside it](screenshots/similar-videos.gif)
 
 [CLIP](https://github.com/openai/CLIP), an image model that comes with Home Reels, turns
-up to 12 frames from each video into 512 numbers each. Frames that look alike get similar
-numbers. Home Reels first compares the overall look of every video, then compares the
-closest candidates frame by frame, so a shared scene counts wherever it appears. Each
-video is processed once, in the background, and only the numbers are kept (about 8 KB per
-video).
+up to 12 frames from each video into vector representations. Each frame is represented by
+a sequence of 512 numbers, and these sequences are compared to determine how similar two
+videos are. The first pass compares the overall look of every video, and the second
+compares the closest candidates frame by frame, so a shared scene counts wherever it
+appears. Each video is processed once, in the background, and only the numbers are kept
+(about 8 KB per video).
 
 **Playing similar videos in a row.** The "Play these" switch turns the similar videos into
 a playlist. The list normally changes with every video you open, but it holds still while
