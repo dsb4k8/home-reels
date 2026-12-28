@@ -23,6 +23,28 @@ It runs entirely on your own machine. There's no account, no uploading and no tr
 
 ![The player, with similar videos in the sidebar](screenshots/player.png)
 
+## See it in action
+
+**Similar videos.** A circuit board, a 3D printer, a coffee and a stir-fry each bring up
+their own kind first. The clips have plain numbers for names, so the matches come only
+from the pictures.
+
+![Opening four different clips, each with similar ones listed beside it](screenshots/similar-videos.gif)
+
+**Play these.** One switch turns the similar videos into a playlist.
+
+![Playing through a row of origami clips](screenshots/play-similar.gif)
+
+**mpv's keys.** Half speed, one frame at a time, deinterlace and mute.
+
+![A hummingbird slowed down and stepped frame by frame](screenshots/player-keys.gif)
+
+**Browsing.** Rest the mouse on a poster to preview it, or scroll through everything.
+
+![Previewing posters and scrolling through the library](screenshots/library.gif)
+
+The clips are by [these Flickr users](screenshots/CREDITS.md), shared under CC BY 2.0.
+
 ## Install
 
 You need Python 3 and [ffmpeg](https://ffmpeg.org). The download is about 100 MB,
@@ -115,4 +137,5 @@ similar videos, and [Whisper](https://github.com/openai/whisper) through
 ## License
 
 [MIT](LICENSE). The bundled model and libraries in [engine/](engine) keep their own
-licences, which are in that folder.
+licences, which are in that folder. The video clips in the demos belong to their makers
+and are [credited here](screenshots/CREDITS.md).
