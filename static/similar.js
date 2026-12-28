@@ -12,7 +12,7 @@ class SimilarBar {
     this.btn = player.$(".p-simbtn");
     this.on = localStorage.getItem("hs-similar") !== "0";
     this.id = null; this.shown = ""; this.timer = null; this.turn = 0;
-    this.auto = false;      // "Play these": the list is, or is about to become, the playlist
+    this.auto = false;      // "Queue all": the list is, or is about to become, the playlist
     this.preview = new Previewer("preview", 350);
     this.autoBtn = player.$(".p-auto");
     this.autoBtn.addEventListener("click", () => { this.setAuto(!this.auto); this.autoBtn.blur(); });
@@ -46,7 +46,7 @@ class SimilarBar {
   setAuto(on) {
     if (on === this.auto || !this.p.open) return;
     this.auto = on;
-    this.autoBtn.setAttribute("aria-checked", on);
+    this.showAuto();
     if (on) {
       if (!this.on) this.toggle();
       if (this.shown) this.begin();
@@ -57,6 +57,10 @@ class SimilarBar {
       this.p.osd("Back to the normal list");
     }
   }
+  showAuto() {
+    this.autoBtn.setAttribute("aria-checked", this.auto);
+    this.autoBtn.querySelector("span").textContent = this.auto ? "Queued ✓" : "Queue all";
+  }
   begin() {
     this.quiet();
     this.p.startDetour([...this.list.children].map((c) => c.dataset.id));
@@ -65,7 +69,7 @@ class SimilarBar {
   }
   mark() {
     const i = this.p.index, n = this.p.queue.length - 1;
-    this.head.textContent = !this.p.detour ? "Similar videos" : i ? `Playing similar, ${i} of ${n}` : `Playing ${n} similar next`;
+    this.head.textContent = !this.p.detour ? "Similar videos" : i ? `Playing ${i} of ${n}` : `${n} up next`;
     for (const [i, c] of [...this.list.children].entries()) {
       const now = this.p.detour && i === this.p.index - 1;
       c.classList.toggle("now", now);
@@ -79,7 +83,7 @@ class SimilarBar {
   }
   restore(s) {
     this.auto = s.auto;
-    this.autoBtn.setAttribute("aria-checked", s.auto);
+    this.showAuto();
     if (this.p.detour) { this.quiet(); this.note.textContent = ""; }
     if (s.ids.length) this.fill(s.ids);
     this.mark();
@@ -88,7 +92,7 @@ class SimilarBar {
 
   load(id) {
     if (id && this.p.detour) { this.id = id; this.mark(); return; }
-    if (!id) { this.auto = false; this.autoBtn.setAttribute("aria-checked", "false"); }
+    if (!id) { this.auto = false; this.showAuto(); }
     this.quiet();
     this.id = id; this.shown = "";
     this.head.textContent = "Similar videos";

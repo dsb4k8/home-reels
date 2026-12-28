@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.14 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.15 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -153,12 +153,12 @@ The sidebar next to the video lists what looks most like it. `s`, the button in
 the player, or the arrow at its top hides it and gives the video the whole width;
 it stays that way until you bring it back.
 
-**Play these** (or `a`) turns the list into the playlist. Your video plays to its end,
-then the list plays from the top, and `>` `<` step through it. The list holds still
-meanwhile. Turn it off and `>` `<` go back to the normal list where you left it, and
-similar videos are worked out again for whatever is playing. It also goes back to the
-normal list by itself after the last one, and starts off each time you open a video
-from the library.
+**Queue all** (or `a`) turns the list into the playlist, and then reads **Queued ✓**.
+Your video plays to its end, then the list plays from the top, and `>` `<` step through
+it. The list holds still meanwhile. Turn it off and `>` `<` go back to the normal list
+where you left it, and similar videos are worked out again for whatever is playing. It
+also goes back to the normal list by itself after the last one, and starts off each time
+you open a video from the library.
 
 - **It compares the pictures, not the names.** Twelve frames spread over each video
   are described by an image model (CLIP) and compared scene by scene, so what's in
@@ -228,7 +228,7 @@ new spot in well under a second. If a file won't play in the browser,
 | `v` · `j` · `c` | Captions on / off · English, original or both · style |
 | `←` `→` · `↑` `↓` | Seek 5 s · 60 s (`Shift` for 1 s / 5 s) |
 | `>` `<` / `Enter` | Next / previous in the list you started from |
-| `s` · `a` | Show / hide similar videos · play them next |
+| `s` · `a` | Show / hide similar videos · queue them all |
 | `Ctrl`/`⌘`+`F` | Search without leaving the video |
 | `b` / browser Back | Back to the video you came from, where you left it |
 | `l` | A-B loop: press at the start, at the end, and again to clear it |

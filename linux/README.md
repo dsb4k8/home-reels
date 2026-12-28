@@ -4,13 +4,13 @@ The same private player as on the Mac, packaged as a normal Mint app.
 
 ## Install
 
-1. Get **home-reels-3.14.deb**: build it from this repository with
+1. Get **home-reels-3.15.deb**: build it from this repository with
    `bash linux/build-deb.sh`, which puts it in `linux/`. Double-click it.
 2. Click **Install** and enter your password. Mint adds anything missing
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal: `sudo apt-get install ./linux/home-reels-3.14.deb`. Use this if
+Or in a terminal: `sudo apt-get install ./linux/home-reels-3.15.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio
@@ -88,12 +88,12 @@ The sidebar next to the video lists what looks most like it. `s`, the button in
 the player, or the arrow at its top hides it and gives the video the whole width;
 it stays that way until you bring it back.
 
-**Play these** (or `a`) turns the list into the playlist. Your video plays to its end,
-then the list plays from the top, and `>` `<` step through it. The list holds still
-meanwhile. Turn it off and `>` `<` go back to the normal list where you left it, and
-similar videos are worked out again for whatever is playing. It also goes back to the
-normal list by itself after the last one, and starts off each time you open a video
-from the library.
+**Queue all** (or `a`) turns the list into the playlist, and then reads **Queued ✓**.
+Your video plays to its end, then the list plays from the top, and `>` `<` step through
+it. The list holds still meanwhile. Turn it off and `>` `<` go back to the normal list
+where you left it, and similar videos are worked out again for whatever is playing. It
+also goes back to the normal list by itself after the last one, and starts off each time
+you open a video from the library.
 
 - **It compares the pictures, not the names.** Twelve frames spread over each video
   are described by an image model (CLIP) and compared scene by scene, so what's in
