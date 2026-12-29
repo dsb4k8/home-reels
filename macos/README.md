@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.15 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.16 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A
@@ -210,7 +210,7 @@ new spot in well under a second. If a file won't play in the browser,
 
 | Library | |
 |---|---|
-| Just start typing, or `/` | Search: case-insensitive substring on the path, like `find -ipath "*term*"`. Several words must all match, in any order. |
+| Just start typing, or `/` | Search: case-insensitive substring on the path, like `find -ipath "*term*"`. Several words must all match, in any order. A library folder's full name finds the videos directly inside it. |
 | `Enter` / `Shift`+`Enter` | Play the selected title / shuffle everything shown |
 | Arrow keys | Move between titles |
 | Hover | Muted preview of the real video (resumes where you left off) |

@@ -112,22 +112,28 @@ The clips are by [these Flickr users](screenshots/CREDITS.md), shared under CC B
 ## Install
 
 You need Python 3 and [ffmpeg](https://ffmpeg.org), which reads and converts the videos.
-The download is about 185 MB, mostly the image model behind similar videos and the demo
-GIFs on this page.
+You can download a ready-made build from the [latest release](https://github.com/dsb4k8/home-reels/releases/latest),
+or clone the repository as shown below. The clone is about 185 MB, mostly the image model
+behind similar videos and the demo GIFs on this page.
 
 ### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
+
+Download the `.deb` file from the release and double-click it, or build it yourself:
 
 ```sh
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.15.deb
+sudo apt-get install ./linux/home-reels-3.16.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your
 applications menu.
 
 ### Mac
+
+Download the Mac `.zip` file from the release and follow [the Mac guide](macos/README.md#setup),
+or run it from a clone:
 
 ```sh
 brew install ffmpeg python

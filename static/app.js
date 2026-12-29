@@ -85,8 +85,12 @@ function highlight(text, terms) {
 // ---------------------------------------------------------------- search
 // Same idea as `find -ipath "*term*"`: case-insensitive substring on the
 // path inside the library folder. Several words must all match, any order.
-function terms() { return q.value.toLowerCase().split(/\s+/).filter(Boolean); }
-function matches(v, ts) { const hay = v._hay; return ts.every((t) => hay.includes(t)); }
+// That path leaves out the library folder's own name, so a video directly inside it
+// is also found by that name, but only in full: otherwise "home" would match
+// everything in "Home Videos".
+function words(s) { return s.toLowerCase().split(/\s+/).filter(Boolean); }
+function terms() { return words(q.value); }
+function matches(v, ts) { return ts.every((t) => v._hay.includes(t)) || ts.join(" ") === v._folder; }
 
 // ---------------------------------------------------------------- cards
 function card(v, ts, list = [v]) {
@@ -513,7 +517,7 @@ async function load() {
   const d = await api("/api/library");
   state.folders = d.folders; state.mpv = d.mpv; state.ffmpeg = d.ffmpeg; state.scanning = d.scanning;
   state.platform = d.platform; state.install = d.install;
-  state.videos = d.videos.map((v) => ({ ...v, _hay: v.rel.toLowerCase() }));
+  state.videos = d.videos.map((v) => ({ ...v, _hay: v.rel.toLowerCase(), _folder: words(v.group).join(" ") }));
   state.byId = new Map(state.videos.map((v) => [v.id, v]));
   render();
   return d;
