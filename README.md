@@ -78,13 +78,13 @@ appears. Each video is processed once, in the background, and only the numbers a
 a playlist that starts after the current video. The list normally changes with every video
 you open, but it holds still while the switch is on.
 
-![Playing through a row of origami clips](screenshots/play-similar.gif)
+![Queueing similar origami clips, then going to the next two and back one](screenshots/play-similar.gif)
 
 **Controlling playback with mpv's keybindings.** This clip is played at half speed, stepped
-through one frame at a time, deinterlaced and muted. Deinterlacing removes the comb-like
+forward and back one frame at a time, and muted. Deinterlacing (`d`) removes the comb-like
 lines that older camcorder footage can show on a modern screen, and ffmpeg does it live.
 
-![A hummingbird slowed down and stepped frame by frame](screenshots/player-keys.gif)
+![A metro train slowed down and stepped frame by frame, with each key shown as it is pressed](screenshots/player-keys.gif)
 
 **Scrolling in and out of a video.** The featured video carries on from the same frame when
 it opens in the player. To make that work, the player loads the video behind the preview
