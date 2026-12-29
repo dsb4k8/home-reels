@@ -16,14 +16,18 @@ function cut(file, first, last) {
   return text.slice(from, to);
 }
 
+// What the page finds in a library folder called "Home Videos".
 function search(typed, videos) {
-  const page = vm.createContext({ q: { value: typed } });
-  vm.runInContext(cut("app.js", "function terms()", "// ----"), page);
+  const listed = videos.map((rel) => ({ rel, group: rel.includes("/") ? rel.split("/")[0] : "Home Videos" }));
+  const page = vm.createContext({ q: { value: typed }, state: {}, d: { videos: listed } });
+  vm.runInContext(cut("app.js", "// ---------------------------------------------------------------- search",
+    "// ---------------------------------------------------------------- cards"), page);
+  vm.runInContext(cut("app.js", "  state.videos = d.videos.map", "  state.byId"), page);
   const ts = page.terms();
-  return videos.filter((rel) => page.matches({ _hay: rel.toLowerCase() }, ts));
+  return Array.from(page.state.videos).filter((v) => page.matches(v, ts)).map((v) => v.rel);
 }
 
-const VIDEOS = ["Trips/Beach day.mp4", "Trips/Mountains.mkv", "Birthdays/beach party.mov"];
+const VIDEOS = ["Trips/Beach day.mp4", "Trips/Mountains.mkv", "Birthdays/beach party.mov", "loose clip.mp4"];
 
 test("search ignores case and matches part of a word", () => {
   assert.deepEqual(search("BEA", VIDEOS), [VIDEOS[0], VIDEOS[2]]);
@@ -34,6 +38,10 @@ test("search looks at folder names too", () => {
 test("every word must match, in any order", () => {
   assert.deepEqual(search("  beach   trips ", VIDEOS), [VIDEOS[0]]);
   assert.deepEqual(search("beach mountains", VIDEOS), []);
+});
+test("the library folder's full name finds the videos directly inside it", () => {
+  assert.deepEqual(search("Home Videos", VIDEOS), [VIDEOS[3]]);  // what "See all" searches for
+  assert.deepEqual(search("home", VIDEOS), []);
 });
 test("an empty search shows everything", () => {
   assert.deepEqual(search("  ", VIDEOS), VIDEOS);
