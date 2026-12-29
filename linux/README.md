@@ -11,7 +11,7 @@ The same private player as on the Mac, packaged as a normal Mint app.
    (ffmpeg and a few small tools) from its own software sources; that is the
    only step that needs the internet.
 
-Or in a terminal, from the folder it is in: `sudo apt-get install ./home-reels-3.16.deb`. Use this if
+Or in a terminal: `sudo apt-get install ~/Downloads/home-reels-3.16.deb`. Use this if
 Mint's installer window stops with an error.
 
 ### Coming from Home Studio

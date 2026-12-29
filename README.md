@@ -118,7 +118,14 @@ behind similar videos and the demo GIFs on this page.
 
 ### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
 
-Download the `.deb` file from the release and double-click it, or build it yourself:
+Download the `.deb` file from the release and double-click it. If the installer window stops
+with an error, install it from a terminal:
+
+```sh
+sudo apt-get install ~/Downloads/home-reels-3.16.deb
+```
+
+Or build it yourself:
 
 ```sh
 git clone https://github.com/dsb4k8/home-reels.git
