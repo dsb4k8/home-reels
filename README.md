@@ -28,9 +28,9 @@ computer.
 
 ### Finding videos
 
-- **It finds videos as you type.** Each word can match any part of a file or folder name,
-  in any order, so `lis 2009` finds `2009/Trip to Lisbon.mp4`. The full list is already
-  loaded in the page, so results update with every letter.
+- **It finds videos locally as you type.** Each word can match any part of a file or folder
+  name, in any order, so `lis 2009` finds `2009/Trip to Lisbon.mp4`. The full list is
+  already loaded in the page, so results update with every letter.
 - **It previews videos when you hover over them.** Rest the mouse on a poster and the real
   video plays, muted. Previews are streamed from the original file, so only one small
   poster is stored per video.
@@ -112,7 +112,8 @@ The clips are by [these Flickr users](screenshots/CREDITS.md), shared under CC B
 ## Install
 
 You need Python 3 and [ffmpeg](https://ffmpeg.org), which reads and converts the videos.
-The download is about 100 MB, because the image model behind similar videos is included.
+The download is about 185 MB, mostly the image model behind similar videos and the demo
+GIFs on this page.
 
 ### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
 
