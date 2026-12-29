@@ -24,36 +24,44 @@ similarity, based on the video frames themselves.
 Home Reels is my attempt to solve this locally, without any of my videos leaving my
 computer.
 
-## What it does
+## Features
+
+### Finding videos
 
 - **It finds videos as you type.** Each word can match any part of a file or folder name,
   in any order, so `lis 2009` finds `2009/Trip to Lisbon.mp4`. The full list is already
   loaded in the page, so results update with every letter.
+- **It previews videos when you hover over them.** Rest the mouse on a poster and the real
+  video plays, muted. Previews are streamed from the original file, so only one small
+  poster is stored per video.
+- **It suggests similar videos** by comparing their frames, not their titles. The first
+  demo below shows how.
+
+### Playback
+
 - **It plays almost any video file.** Browsers only understand some video
   formats, so playback modes are chosen dynamically and include: simply playing the file
   as it is, remuxing it (playing the same video in a new container), or transcoding it
   (re-encoding it live with ffmpeg). Home Reels picks the lightest one that works for
   each file. That covers mp4, mov, webm, mkv, avi, wmv, flv and more, without changing the
   original or saving a converted copy.
-- **It keeps mpv's keybindings.** I was already using mpv to watch these videos, so I kept
-  its keys for stepping through a video one frame at a time, changing the speed,
-  deinterlacing old footage and looping a section or the whole video.
-- **It previews videos when you hover over them.** Rest the mouse on a poster and the real
-  video plays, muted. Previews are streamed from the original file, so only one small
-  poster is stored per video.
-- **It goes in and out of a video as you scroll.** Scroll up at the top of the home page
-  and the featured video fills the window. Click it to open it in the player, or scroll
-  down to return to the page.
-- **It suggests similar videos** by comparing their frames, not their titles. The first
-  demo below shows how.
-- **It takes you back to the video you came from.** Each video you open adds a step to the
-  browser's history, so the Back button returns you to the last one, at the spot where you
-  left it.
 - **It captions speech and translates it to English.** OpenAI's Whisper, a speech
   recognition model, runs on your computer. It detects the language again for each stretch
   of speech, so it can follow a video that switches languages partway through.
 - **It remembers where you stopped.** Your position is saved every few seconds, and
   unfinished videos wait in a "Continue watching" row on the home page.
+
+### Controls
+
+- **It keeps mpv's keybindings.** I was already using mpv to watch these videos, so I kept
+  its keys for stepping through a video one frame at a time, changing the speed,
+  deinterlacing old footage and looping a section or the whole video.
+- **It goes in and out of a video as you scroll.** Scroll up at the top of the home page
+  and the featured video fills the window. Click it to open it in the player, or scroll
+  down to return to the page.
+- **It takes you back to the video you came from.** Each video you open adds a step to the
+  browser's history, so the Back button returns you to the last one, at the spot where you
+  left it.
 
 ![The player, with similar videos in the sidebar](screenshots/player.png)
 
@@ -80,11 +88,12 @@ you open, but it holds still while the switch is on.
 
 ![Queueing similar origami clips, then going to the next two and back one](screenshots/play-similar.gif)
 
-**Controlling playback with mpv's keybindings.** This clip is played at half speed, stepped
-forward and back one frame at a time, and muted. Deinterlacing (`d`) removes the comb-like
-lines that older camcorder footage can show on a modern screen, and ffmpeg does it live.
+**Controlling playback with mpv's keybindings.** This clip is paused, stepped back and
+forward one frame at a time, slowed to quarter speed, then looped over a single second.
+Deinterlacing (`d`) removes the comb-like lines that older camcorder footage can show on a
+modern screen, and ffmpeg does it live.
 
-![A metro train slowed down and stepped frame by frame, with each key shown as it is pressed](screenshots/player-keys.gif)
+![A blue jay stepped frame by frame, slowed down and looped, with each key shown as it is pressed](screenshots/player-keys.gif)
 
 **Scrolling in and out of a video.** The featured video carries on from the same frame when
 it opens in the player. To make that work, the player loads the video behind the preview
