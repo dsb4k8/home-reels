@@ -82,9 +82,8 @@ class PlaybackTest(TempDirTest):
     def test_repackaging_an_mp4_starts_at_the_keyframe_before_the_spot(self):
         self.check_repackaging("a.mp4", "-c:a", "ac3")
 
-    # Known bug: ffmpeg starts one keyframe too early in MKVs with B-frames, so
-    # after skipping, the picture is behind the time shown. Remove this line once fixed.
-    @unittest.expectedFailure
+    # Up to 3.16 this started one keyframe too early, so after skipping, the picture
+    # was behind the time shown.
     def test_repackaging_an_mkv_starts_at_the_keyframe_before_the_spot(self):
         self.check_repackaging("a.mkv", *AAC)
 

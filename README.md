@@ -122,7 +122,7 @@ Download the `.deb` file from the release and double-click it. If the installer 
 with an error, install it from a terminal:
 
 ```sh
-sudo apt-get install ~/Downloads/home-reels-3.16.deb
+sudo apt-get install ~/Downloads/home-reels-3.17.deb
 ```
 
 Or build it yourself:
@@ -131,7 +131,7 @@ Or build it yourself:
 git clone https://github.com/dsb4k8/home-reels.git
 cd home-reels
 bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.16.deb
+sudo apt-get install ./linux/home-reels-3.17.deb
 ```
 
 This also installs ffmpeg if it's missing. Then open **Home Reels** from your

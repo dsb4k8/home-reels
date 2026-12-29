@@ -48,7 +48,7 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
    doesn't have the flag:
 
    ```sh
-   cd ~/Downloads/home-reels-3.16 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
+   cd ~/Downloads/home-reels-3.17 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
    ```
 
    After that you can just **double-click `Home Reels.command`** in Finder. A

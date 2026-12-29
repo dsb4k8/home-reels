@@ -36,7 +36,7 @@ VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v", "
               ".m2ts", ".mts", ".3gp", ".ogv", ".vob", ".dv"}
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DEFAULT_PORT = 8765
-PROBE_VERSION = 3
+PROBE_VERSION = 4
 INSTALL_CMD = "brew install" if sys.platform == "darwin" else "sudo apt install"
 
 # What a browser can play straight from disk (checked again in the page).
@@ -368,13 +368,13 @@ class Media:
         if rec.get("probe"):
             return rec["probe"]
         info = {"duration": 0.0, "start": 0.0, "fps": 30.0, "width": 0, "height": 0, "interlaced": False,
-                "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": "", "subs": []}
+                "vcodec": "", "acodec": "", "video": "", "direct": "", "copy": "", "early": False, "subs": []}
         if self.ffprobe:
             try:
                 out = self.run(
                     [self.ffprobe, "-v", "error", "-of", "json", "-show_entries",
                      "format=duration,start_time,format_name:stream=index,codec_type,codec_name,profile,level,"
-                     "pix_fmt,width,height,avg_frame_rate,r_frame_rate,field_order:stream_disposition=attached_pic",
+                     "pix_fmt,width,height,avg_frame_rate,r_frame_rate,field_order,has_b_frames:stream_disposition=attached_pic",
                      rec["path"]], timeout=30).stdout
                 data = json.loads(out or "{}")
             except (subprocess.SubprocessError, ValueError, OSError):
@@ -395,6 +395,8 @@ class Media:
                 info["fps"] = fps if 1 <= fps <= 240 else 30.0
                 info["interlaced"] = v.get("field_order") in INTERLACED
                 info["video"] = video_codec_string(v)
+                # With B-frames, ffmpeg seeks a little early in everything but MP4 and MOV.
+                info["early"] = bool(v.get("has_b_frames")) and "mp4" not in fmt.get("format_name", "")
             if a:
                 info["acodec"] = a.get("codec_name", "")
             info["subs"] = [s["index"] for s in streams if s.get("codec_type") == "subtitle"
@@ -490,7 +492,12 @@ class Media:
         info = self.probe(rec)
         cmd = [self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error"]
         if start > 0:
-            cmd += ["-ss", f"{start + (0.001 if mode == 'copy' else 0):.3f}"]
+            at = start
+            if mode == "copy":
+                # Copying begins at the last keyframe before this point. ffmpeg's early
+                # seek (3/23 s) would land on the keyframe before the right one: undo it.
+                at += 0.001 + (3 / 23 if info["early"] else 0)
+            cmd += ["-ss", f"{at:.3f}"]
         cmd += ["-i", rec["path"], "-map", "0:v:0", "-sn", "-dn"]
         if preview:
             cmd += ["-t", "40"]
