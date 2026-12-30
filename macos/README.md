@@ -30,63 +30,46 @@ right in the page with **mpv's keys**: `.` `,` frame step, `[` `]` speed,
 - Python standard library only (captions add their own engine), and no third-party JavaScript. Programs already
   running as you on this Mac can reach 127.0.0.1 like any local app, but they could
   read your files directly anyway.
-- `xattr -dr com.apple.quarantine` (below) only removes macOS's "downloaded from
-  the internet" tag from this folder's files. It doesn't open ports or change settings.
 
 ## Setup
 
-1. Install the tools, if you don't have them:
+1. Download [Home-Reels-Mac.dmg](https://github.com/dsb4k8/home-reels/releases/latest/download/Home-Reels-Mac.dmg),
+   open it and drag **Home Reels** onto **Applications**. Python and ffmpeg are inside the
+   app, so there's nothing else to install. (If `mpv` is installed, you get an **Open in
+   mpv** button.)
 
-   ```sh
-   brew install ffmpeg python
-   ```
-
-   (`mpv` is optional now; if it's installed you get an **Open in mpv** button.)
-
-2. If you downloaded a zip, unzip it, then in Terminal clear macOS's download flag and
-   start it (once). Change the path if your folder is somewhere else; a `git clone`
-   doesn't have the flag:
-
-   ```sh
-   cd ~/Downloads/home-reels-3.17 && xattr -dr com.apple.quarantine . && bash "Home Reels.command"
-   ```
-
-   After that you can just **double-click `Home Reels.command`** in Finder. A
-   Terminal window opens (that window *is* the server; close it to stop) and your
-   browser opens the site.
-
-   Why: macOS blocks scripts downloaded from the internet, and on recent versions
-   right-click › Open no longer gets around it. Instead of the command above you can
-   also go to System Settings › Privacy & Security and click **Open Anyway**. Running
-   it as `bash "Home Reels.command"` from Terminal always works, even without
-   clearing the flag.
-
-   Want a Dock icon? Run `bash macos/build-app.sh` from the unzipped folder: it
-   makes **Home Reels.app** in `~/Applications`, which simply opens that same
-   Terminal window. Nothing ever runs hidden in the background.
+2. Open **Home Reels** from Applications. The first time, macOS says it can't check the app,
+   because it isn't signed with a paid Apple developer account. Click **Done**, go to System
+   Settings › Privacy & Security, scroll down and click **Open Anyway**. On macOS 14 or
+   earlier you can right-click the app and choose **Open** instead.
 
 3. Click **Add a folder…** and pick e.g. your `Home Videos` folder. Add as many
    folders as you like from **Library**; they're remembered.
 
-macOS may ask once whether Python can access a folder (Desktop, Documents,
-Downloads or an external drive). Say yes; that's the server reading your videos.
+macOS may ask whether Home Reels can access a folder (Desktop, Documents, Downloads or an
+external drive). Say yes; that's how it reads your videos. It may ask again after an update.
+
+To run it from a clone instead, `brew install ffmpeg python`, then double-click **Home
+Reels.command**. A Terminal window opens and runs the server; closing it stops everything.
 
 ### Coming from Home Studio
 
-This app was called Home Studio up to version 3.7. Turn it off, then start **Home
-Reels.command** from the new folder. The first start keeps your folders, watch history and
+This app was called Home Studio up to version 3.7. Turn it off, then open **Home Reels**. The first start keeps your folders, watch history and
 caption download. After that you can delete the old folder, and `Home Studio.app` if you
 made one.
 
 ## Turning it off
 
-Home Reels only runs while its Terminal window is open, and any of these stops
-it completely, including every ffmpeg it started:
+Home Reels is only running while its icon is in the Dock, and any of these stops it
+completely, including every ffmpeg it started:
 
 - the **power button** (top right of the site), or Library › Turn off Home Reels
 - **closing the browser tab**: it stops by itself about a minute later
   (also if the browser quits or crashes, within ~3 minutes)
-- **Ctrl+C** in its Terminal window, or **closing that window**
+- **quitting it** from the Dock, like any other app
+
+Clicking the Dock icon brings the page back. If something goes wrong, the details are in
+`~/Library/Logs/Home Reels.log`.
 
 To check nothing is left: `lsof -nP -iTCP:8765 -sTCP:LISTEN` prints nothing.
 Don't want the auto-stop? Set `"auto_quit": false` in
@@ -253,18 +236,17 @@ resume where you left off. Past about 92% they're marked watched (✓).
 ## Files
 
 ```
-Home Reels.command  double-click to run (Terminal window = server)
+Home Reels.command   runs it from a clone (Terminal window = server)
 server.py            local server: scan, posters, direct/remux/transcode streams
 captions.py          captions: one-time setup, language checks, translation
 similar.py           similar videos: looks at frames, compares them
 engine/              the image model and what runs it, with their licences
 static/              the site and player (no external assets)
-macos/build-app.sh   optional: builds Home Reels.app
-macos/launcher.sh    what the app runs (opens the .command in Terminal)
+macos/app/           the Mac app: starts the server, stops it on Quit
+macos/build-dmg.sh   builds the download, with Python and ffmpeg inside
 ```
 
-Uninstall: delete the folder,
-the app and `~/Library/Application Support/HomeReels/`.
+Uninstall: delete the app and `~/Library/Application Support/HomeReels/`.
 
 ## How it was tested
 
