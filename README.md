@@ -10,6 +10,48 @@ no tracking.
 
 ![The home page: a featured video above rows of posters](screenshots/home.png)
 
+## Install
+
+### Mac
+
+1. **[Download Home Reels for Mac](https://github.com/dsb4k8/home-reels/releases/latest/download/Home-Reels-Mac.zip)**.
+2. In your Downloads folder, double-click **Home-Reels-Mac.zip** to unzip it (Safari may
+   have done this already). Open **Home-Reels-Mac.dmg** and drag **Home Reels** onto the
+   **Applications** folder next to it.
+3. Open **Home Reels** from Applications. macOS will say it can't open the app, because
+   I don't pay for an Apple developer account. Click **Done**, then open
+   **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You will
+   only need to do this once per version.
+
+It works on Apple silicon and Intel Macs with macOS 11 or later.
+
+### Linux Mint, Ubuntu or Debian
+
+1. **[Download Home Reels for Linux](https://github.com/dsb4k8/home-reels/releases/latest/download/Home-Reels-Linux.deb)**
+   (for 64-bit Intel or AMD computers).
+2. Double-click the downloaded file, click **Install** and enter your password.
+3. Open **Home Reels** from your applications menu.
+
+If the installer window stops with an error, open a terminal, paste this and press Enter:
+
+```sh
+sudo apt-get install ~/Downloads/Home-Reels-Linux.deb
+```
+
+### Windows
+
+There's no Windows version yet.
+
+### Selecting your video directory
+
+Home Reels opens in your web browser. Click **Add a folder…** to choose which directories
+videos will be shown from. Nested folders are included in the selection, and you can add
+more than one.
+
+To turn it off, press the power button at the top of the page. If you only close the
+browser tab, Home Reels stops by itself about a minute later. On Linux, a terminal window
+remains open while Home Reels runs, and closing it turns everything off.
+
 ## Why I built it
 
 I had a huge local archive of home videos from the last few decades, spread across
@@ -109,62 +151,6 @@ fifth of the way in, or where you left off.
 
 The clips are by [these Flickr users](screenshots/CREDITS.md), shared under CC BY 2.0.
 
-## Install
-
-You need Python 3 and [ffmpeg](https://ffmpeg.org), which reads and converts the videos.
-You can download a ready-made build from the [latest release](https://github.com/dsb4k8/home-reels/releases/latest),
-or clone the repository as shown below. The clone is about 140 MB, mostly the image model
-behind similar videos and the demo GIFs on this page.
-
-### Linux Mint, Ubuntu or Debian (64-bit Intel or AMD)
-
-Download the `.deb` file from the release and double-click it. If the installer window stops
-with an error, install it from a terminal:
-
-```sh
-sudo apt-get install ~/Downloads/home-reels-3.17.deb
-```
-
-Or build it yourself:
-
-```sh
-git clone --depth 1 https://github.com/dsb4k8/home-reels.git
-cd home-reels
-bash linux/build-deb.sh
-sudo apt-get install ./linux/home-reels-3.17.deb
-```
-
-This also installs ffmpeg if it's missing. Then open **Home Reels** from your
-applications menu.
-
-### Mac
-
-Download the Mac `.zip` file from the release and follow [the Mac guide](macos/README.md#setup),
-or run it from a clone:
-
-```sh
-brew install ffmpeg python
-git clone --depth 1 https://github.com/dsb4k8/home-reels.git
-cd home-reels
-bash "Home Reels.command"
-```
-
-Next time, double-click **Home Reels.command** in Finder. If macOS says it can't be
-opened, see [the Mac guide](macos/README.md#setup).
-
-### Windows
-
-I haven't tested Home Reels on Windows, and there's no Windows installer.
-
-### First start
-
-Home Reels opens in your browser. Click **Add a folder…** and choose where your videos
-are. Nested folders are included, and you can add more than one.
-
-A terminal window also opens, and it stays open while Home Reels runs. To turn everything
-off, close that window or press the power button on the page. If you only close the browser
-tab, Home Reels stops by itself about a minute later.
-
 ## Keybindings
 
 These are the ones you'll use most while a video is playing. All of them match mpv's
@@ -212,6 +198,21 @@ The [Mac guide](macos/README.md#privacy-and-security) explains the protections i
   works without them.
 - Older formats such as avi and wmv use more of your processor, because they have to be
   transcoded live.
+
+## Run it from the source code
+
+You don't need this to use Home Reels, only to change it or look inside. It needs Python 3
+and [ffmpeg](https://ffmpeg.org). The clone is about 140 MB, mostly the image model behind
+similar videos and the demo GIFs on this page.
+
+```sh
+git clone --depth 1 https://github.com/dsb4k8/home-reels.git
+cd home-reels
+python3 server.py --open
+```
+
+On a Mac, `brew install ffmpeg python` installs both. To build the downloads yourself, run
+`bash linux/build-deb.sh` on Linux or `bash macos/build-dmg.sh` on a Mac.
 
 ## More
 
