@@ -1,0 +1,91 @@
+name: Mac app
+
+on:
+  push:
+    paths:
+      - .github/workflows/mac-app.yml
+      - macos/**
+      - "!macos/README.md"
+      - engine/**
+      - static/**
+      - "*.py"
+      - tests/mac_app.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Made elsewhere, so the test Macs have no ffmpeg of their own to fall back on.
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Make a video of each kind
+        run: |
+          mkdir videos
+          make() { ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x480:rate=25 -f lavfi -i sine=frequency=440 -t 4 "$@"; }
+          make -c:v libx264 -pix_fmt yuv420p -c:a aac videos/h264.mp4
+          make -c:v libx264 -pix_fmt yuv420p -c:a ac3 videos/h264.mkv
+          make -c:v libx265 -pix_fmt yuv420p -c:a aac videos/hevc.mkv
+          make -c:v libvpx-vp9 -pix_fmt yuv420p -c:a libopus videos/vp9.webm
+          make -c:v libaom-av1 -cpu-used 8 -pix_fmt yuv420p -c:a libopus videos/av1.webm
+          make -c:v mpeg4 -c:a libmp3lame videos/mpeg4.avi
+          make -c:v wmv2 -c:a wmav2 videos/wmv2.wmv
+          make -c:v flv -ar 44100 -c:a libmp3lame videos/sorenson.flv
+          make -c:v mpeg2video -flags +ildct+ilme -vf setfield=tff -c:a mp2 videos/interlaced.mpg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-videos
+          path: videos
+          retention-days: 3
+
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install meson ninja nasm pkgconf
+      - run: ./macos/build-dmg.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Home-Reels-Mac
+          path: ${{ runner.temp }}/out/Home-Reels-Mac.dmg
+          compression-level: 0
+
+  test:
+    needs: [videos, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Home-Reels-Mac
+          path: dmg
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-videos
+          path: videos
+      - name: Install it the way a person does
+        run: |
+          if command -v ffmpeg; then echo "this Mac already has ffmpeg"; exit 1; fi
+          hdiutil attach -nobrowse -mountpoint /tmp/home-reels dmg/Home-Reels-Mac.dmg
+          ls -l /tmp/home-reels
+          cp -R "/tmp/home-reels/Home Reels.app" /Applications/
+          hdiutil detach /tmp/home-reels
+      - name: Nothing outside macOS is needed
+        run: |
+          cd "/Applications/Home Reels.app/Contents"
+          du -sh . Resources/*
+          for f in "MacOS/Home Reels" Resources/bin/* Resources/python-*/bin/python3.13; do
+            lipo -archs "$f"; vtool -show-build "$f" | grep minos
+            if otool -L "$f" | grep -E '^\s' | grep -vE '^\s(/usr/lib|/System/Library|@executable_path|@rpath)'; then exit 1; fi
+          done
+      - name: Open it, use it and quit it
+        run: python3 -u tests/mac_app.py "/Applications/Home Reels.app" videos

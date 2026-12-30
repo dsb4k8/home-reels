@@ -524,7 +524,7 @@ class Media:
             if enc == "h264_videotoolbox":
                 px = max(1, info["width"] * info["height"])
                 rate = 1.5e6 if preview else max(4e6, min(25e6, px * fps * 0.12))
-                cmd += ["-c:v", enc, "-realtime", "1", "-b:v", str(int(rate)), "-profile:v", "high",
+                cmd += ["-c:v", enc, "-realtime", "1", "-allow_sw", "1", "-b:v", str(int(rate)), "-profile:v", "high",
                         "-g", str(gop)]
             else:
                 cmd += ["-c:v", "libx264", "-preset", "ultrafast" if preview else "veryfast",

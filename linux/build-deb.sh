@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds home-reels-<version>.deb for Linux Mint / Ubuntu / Debian from this folder.
+# Builds Home-Reels-Linux.deb for Linux Mint / Ubuntu / Debian from this folder.
 # Usage: ./linux/build-deb.sh [output-folder]     (needs only dpkg-deb)
 # The package just copies files: it has no install scripts, adds no service and
 # starts nothing at login.
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$SRC/linux}"
-VERSION="3.17"
+VERSION="3.18"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 chmod 755 "$ROOT"
@@ -44,4 +44,4 @@ Description: Private, local player for your own video folders
  with mpv's keys, with offline captions and translation to English. Listens on
  127.0.0.1 only and runs only while its terminal window is open.
 CONTROL
-dpkg-deb --root-owner-group -Zxz --build "$ROOT" "$OUT/home-reels-$VERSION.deb"
+dpkg-deb --root-owner-group -Zxz --build "$ROOT" "$OUT/Home-Reels-Linux.deb"
