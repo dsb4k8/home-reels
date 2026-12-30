@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/mac-app.yml
       - macos/**
+      - "!macos/README.md"
       - engine/**
       - static/**
       - "*.py"
