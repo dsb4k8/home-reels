@@ -17,13 +17,12 @@ no tracking.
 1. **[Download Home Reels for Mac](https://github.com/dsb4k8/home-reels/releases/latest/download/Home-Reels-Mac.dmg)**.
 2. Open the downloaded file and drag **Home Reels** onto the **Applications** folder next
    to it.
-3. Open **Home Reels** from Applications. The first time, macOS will say it can't check
-   the app, because I don't pay for an Apple developer account. Click **Done**, open
-   **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. You only
-   do this once per download.
+3. Open **Home Reels** from Applications. macOS will say it can't open the app, because
+   I don't pay for an Apple developer account. Click **Done**, then open
+   **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You will
+   only need to do this once per version.
 
-It works on Apple silicon and Intel Macs with macOS 11 or later, and there's nothing else
-to install.
+It works on Apple silicon and Intel Macs with macOS 11 or later.
 
 ### Linux Mint, Ubuntu or Debian
 
@@ -42,14 +41,15 @@ sudo apt-get install ~/Downloads/Home-Reels-Linux.deb
 
 There's no Windows version yet.
 
-### Adding your videos
+### Selecting your video directory
 
-Home Reels opens in your web browser. Click **Add a folder…** and choose where your videos
-are. Folders inside it are included, and you can add more than one.
+Home Reels opens in your web browser. Click **Add a folder…** to choose which directories
+videos will be shown from. Nested folders are included in the selection, and you can add
+more than one.
 
 To turn it off, press the power button at the top of the page. If you only close the
 browser tab, Home Reels stops by itself about a minute later. On Linux, a terminal window
-stays open while Home Reels runs, and closing it turns everything off too.
+remains open while Home Reels runs, and closing it turns everything off.
 
 ## Why I built it
 
